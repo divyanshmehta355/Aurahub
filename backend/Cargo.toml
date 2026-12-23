@@ -12,7 +12,7 @@ chrono = { version = "0.4", features = ["serde"] }
 dotenvy = "0.15"
 futures-util = "0.3"
 hex = "0.4"
-jsonwebtoken = "9"
+jsonwebtoken = "12"
 krafka = { version = "0.41", default-features = false, features = ["rustls-aws-lc-rs", "native-tls-roots"] }
 mongodb = "3.11"
 redis = { version = "0.29", features = ["tokio-comp", "tokio-rustls-comp", "connection-manager"] }
