@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { getResident } from '#lib/resident.svelte';
 	import { fetchApi } from '#lib/postbox';
 	import { resolveAvatar } from '#lib/avatar';
+	import type { User as UserAccount } from '#lib/types';
 	import { Image as ImageIcon, Shield, User, CheckCircle2, XCircle, Loader2 } from 'lucide-svelte';
 	import { Button } from '#lib/components/ui/button';
 	import { Input } from '#lib/components/ui/input';
@@ -51,7 +51,7 @@
 				formData.append('image', file);
 				formData.append('type', type);
 
-				return await fetchApi('/user/profile/image', {
+				return await fetchApi<{ url: string }>('/user/profile/image', {
 					method: 'POST',
 					body: formData
 				});
@@ -69,8 +69,11 @@
 					text: `${type.charAt(0).toUpperCase() + type.slice(1)} updated successfully!`
 				};
 			},
-			onError: (err: any) => {
-				message = { type: 'error', text: err.message || 'Failed to upload image.' };
+			onError: (err: unknown) => {
+				message = {
+					type: 'error',
+					text: err instanceof Error ? err.message : 'Failed to upload image.'
+				};
 			}
 		}),
 		() => queryClient
@@ -110,16 +113,19 @@
 					? '18+ content mode enabled! The toggle is now available in the header.'
 					: '18+ content mode disabled. The site is now in safe mode.'
 			};
-		} catch (err: any) {
+		} catch (err: unknown) {
 			showAdultContent = !enabled;
-			message = { type: 'error', text: err.message || 'Failed to update content preference.' };
+			message = {
+				type: 'error',
+				text: err instanceof Error ? err.message : 'Failed to update content preference.'
+			};
 		}
 	}
 
 	const saveProfileMutation = createMutation(
 		() => ({
 			mutationFn: async () => {
-				return await fetchApi('/user/profile', {
+				return await fetchApi<Partial<UserAccount>>('/user/profile', {
 					method: 'PUT',
 					body: JSON.stringify({ bio, showAdultContent, avatar, banner })
 				});
@@ -137,8 +143,11 @@
 				queryClient.invalidateQueries();
 				message = { type: 'success', text: 'Profile updated successfully!' };
 			},
-			onError: (err: any) => {
-				message = { type: 'error', text: err.message || 'Failed to update profile.' };
+			onError: (err: unknown) => {
+				message = {
+					type: 'error',
+					text: err instanceof Error ? err.message : 'Failed to update profile.'
+				};
 			}
 		}),
 		() => queryClient
@@ -158,13 +167,13 @@
 						throw new Error('Passwords do not match');
 					}
 				}
-				const body: any = { email };
+				const body: { email: string; password?: string; currentPassword?: string } = { email };
 				if (password) {
 					body.password = password;
 					body.currentPassword = currentPassword;
 				}
 
-				return await fetchApi('/user/security', {
+				return await fetchApi<Partial<UserAccount>>('/user/security', {
 					method: 'PUT',
 					body: JSON.stringify(body)
 				});
@@ -178,8 +187,11 @@
 				password = '';
 				confirmPassword = '';
 			},
-			onError: (err: any) => {
-				message = { type: 'error', text: err.message || 'Failed to update security settings.' };
+			onError: (err: unknown) => {
+				message = {
+					type: 'error',
+					text: err instanceof Error ? err.message : 'Failed to update security settings.'
+				};
 			}
 		}),
 		() => queryClient

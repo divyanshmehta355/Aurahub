@@ -15,7 +15,39 @@
 		X
 	} from 'lucide-svelte';
 
-	let { playlists = [] } = $props<{ playlists: any[] }>();
+	interface PlaylistOption {
+		id?: string;
+		_id?: string;
+		title: string;
+	}
+
+	interface BatchItem {
+		id: string;
+		title: string;
+		videoUrl: string;
+		status: string;
+		progress: number;
+		error: string;
+		quality?: string;
+		server?: string;
+	}
+
+	interface RemoteStatusEntry {
+		status?: string;
+		linkid?: string;
+		error_message?: string;
+		bytes_loaded?: number;
+		bytes_total?: number;
+	}
+
+	interface BatchProgressPayload {
+		title?: string;
+		status?: string;
+		progress?: number;
+		error?: string;
+	}
+
+	let { playlists = [] } = $props<{ playlists: PlaylistOption[] }>();
 
 	let playlistOption = $state('create_new');
 	let selectedPlaylistId = $state('');
@@ -24,7 +56,7 @@
 	let isShort = $state(false);
 	let isAdult = $state(false);
 
-	let items = $state([
+	let items = $state<BatchItem[]>([
 		{ id: Date.now() + '1', title: '', videoUrl: '', status: 'idle', progress: 0, error: '' },
 		{ id: Date.now() + '2', title: '', videoUrl: '', status: 'idle', progress: 0, error: '' }
 	]);
@@ -32,7 +64,7 @@
 	let isRunning = $state(false);
 	let currentProcessingIndex = $state(-1);
 	let completedCount = $state(0);
-	let createdPlaylist: any = $state(null);
+	let createdPlaylist = $state<PlaylistOption | null>(null);
 	let abortFlag = $state(false);
 
 	function addRow() {
@@ -64,26 +96,28 @@
 		}
 	}
 
-	function handleUrlBlur(item: any, url: string) {
+	function handleUrlBlur(item: BatchItem, url: string) {
 		if (!item.title.trim() && url.trim()) {
 			const title = extractTitle(url);
 			if (title) item.title = title;
 		}
 	}
 
-	async function pollRemote(remoteId: string, item: any) {
+	async function pollRemote(remoteId: string, item: BatchItem): Promise<string> {
 		let failedCount = 0;
 		while (true) {
 			if (abortFlag) throw new Error('Stopped by user');
 			await new Promise((r) => setTimeout(r, 4000));
 			try {
-				const statusRes = await fetchApi(`/videos/remote-upload/status?id=${remoteId}`);
+				const statusRes = await fetchApi<Record<string, RemoteStatusEntry>>(
+					`/videos/remote-upload/status?id=${remoteId}`
+				);
 				const statusData = statusRes[remoteId];
 
 				if (statusData) {
 					if (statusData.status === 'finished') {
 						item.progress = 100;
-						return statusData.linkid;
+						return statusData.linkid || '';
 					} else if (statusData.status === 'error') {
 						throw new Error(statusData.error_message || 'Remote download error');
 					} else {
@@ -95,13 +129,13 @@
 				failedCount = 0;
 			} catch (err) {
 				failedCount++;
-				if (failedCount > 5) throw new Error('Lost connection to status');
+				if (failedCount > 5) throw new Error('Lost connection to status', { cause: err });
 			}
 		}
 	}
 
-	function handleBatchProgress(e: any) {
-		const data = e.detail;
+	function handleBatchProgress(e: Event) {
+		const data = (e as CustomEvent<BatchProgressPayload>).detail;
 		if (!data) return;
 
 		const item = items.find((i) => i.title.trim() === data.title?.trim());
@@ -125,13 +159,13 @@
 		}
 	});
 
-	async function processSingleItem(item: any, targetPlaylistId: string | null) {
+	async function processSingleItem(item: BatchItem, targetPlaylistId: string | null) {
 		item.status = 'queuing';
 		item.progress = 0;
 		item.error = '';
 
 		try {
-			const startRes = await fetchApi('/videos/remote-upload/start', {
+			const startRes = await fetchApi<{ id?: string }>('/videos/remote-upload/start', {
 				method: 'POST',
 				body: JSON.stringify({ videoUrl: item.videoUrl.trim() })
 			});
@@ -161,9 +195,9 @@
 
 			item.status = 'completed';
 			completedCount = items.filter((i) => i.status === 'completed').length;
-		} catch (err: any) {
+		} catch (err: unknown) {
 			item.status = 'error';
-			item.error = err.message || 'Failed';
+			item.error = err instanceof Error ? err.message : 'Failed';
 		}
 	}
 
@@ -180,12 +214,12 @@
 
 		if (playlistOption === 'create_new') {
 			try {
-				const res = await fetchApi('/playlists', {
+				const res = await fetchApi<{ playlist?: PlaylistOption }>('/playlists', {
 					method: 'POST',
 					body: JSON.stringify({ title: newPlaylistTitle.trim(), isPublic: true })
 				});
-				targetPlaylistId = res.playlist?.id;
-				createdPlaylist = res.playlist;
+				targetPlaylistId = res.playlist?.id ?? null;
+				createdPlaylist = res.playlist ?? null;
 			} catch (e) {
 				console.error(e);
 			}
@@ -220,12 +254,12 @@
 					items: chunk.map((it) => ({ title: it.title.trim(), videoUrl: it.videoUrl.trim() }))
 				};
 
-				const batchRes = await fetchApi('/videos/remote-upload/batch', {
+				const batchRes = await fetchApi<{ enqueuedCount?: number }>('/videos/remote-upload/batch', {
 					method: 'POST',
 					body: JSON.stringify(batchPayload)
 				});
 
-				if (batchRes && batchRes.enqueuedCount > 0) {
+				if (batchRes && (batchRes.enqueuedCount || 0) > 0) {
 					enqueuedAny = true;
 					chunk.forEach((item) => {
 						item.status = 'downloading';
@@ -240,8 +274,8 @@
 						item.error = 'No valid items queued in this chunk.';
 					});
 				}
-			} catch (batchErr: any) {
-				const msg = String(batchErr?.message || '');
+			} catch (batchErr: unknown) {
+				const msg = batchErr instanceof Error ? batchErr.message : String(batchErr || '');
 				// Only fall back to browser pool if Kafka endpoint itself is unavailable before any chunk queued.
 				if (
 					!enqueuedAny &&
@@ -311,29 +345,30 @@
 		// Check if input starts with JSON array or object
 		if (text.startsWith('[') || text.startsWith('{')) {
 			try {
-				const parsed = JSON.parse(text);
-				let list: any[] = [];
+				const parsed: unknown = JSON.parse(text);
+				let list: unknown[] = [];
 				if (Array.isArray(parsed)) {
 					list = parsed;
 				} else if (parsed && typeof parsed === 'object') {
-					if (Array.isArray(parsed.videos)) list = parsed.videos;
-					else if (Array.isArray(parsed.items)) list = parsed.items;
-					else if (Array.isArray(parsed.data)) list = parsed.data;
-					else list = [parsed];
+					const obj = parsed as Record<string, unknown>;
+					if (Array.isArray(obj.videos)) list = obj.videos;
+					else if (Array.isArray(obj.items)) list = obj.items;
+					else if (Array.isArray(obj.data)) list = obj.data;
+					else list = [obj];
 				}
 
-				const rows: any[] = [];
-				list.forEach((entry, idx) => {
-					if (!entry || typeof entry !== 'object') return;
+				const rows: BatchItem[] = [];
+				list.forEach((rawEntry, idx) => {
+					if (!rawEntry || typeof rawEntry !== 'object') return;
+					const entry = rawEntry as Record<string, unknown>;
 
 					// Extract URL from downloadLink, videoUrl, url, or link
 					const rawUrl = entry.downloadLink || entry.videoUrl || entry.url || entry.link || '';
 					const urlStr = typeof rawUrl === 'string' ? rawUrl.trim() : '';
 
 					// Extract title from movieTitle, title, name, etc.
-					let rawTitle = entry.movieTitle || entry.title || entry.name || '';
-					if (typeof rawTitle !== 'string') rawTitle = '';
-					rawTitle = rawTitle.trim();
+					const candidateTitle = entry.movieTitle || entry.title || entry.name || '';
+					let rawTitle = typeof candidateTitle === 'string' ? candidateTitle.trim() : '';
 
 					if (cleanTitlePrefix) {
 						// Strip leading "Download " or "Download: " prefix
@@ -352,8 +387,8 @@
 							status: 'idle',
 							progress: 0,
 							error: '',
-							quality: entry.qualitySelected || '',
-							server: entry.serverName || ''
+							quality: typeof entry.qualitySelected === 'string' ? entry.qualitySelected : '',
+							server: typeof entry.serverName === 'string' ? entry.serverName : ''
 						});
 					}
 				});
@@ -367,11 +402,11 @@
 					};
 				}
 				return { items: rows, count: rows.length, error: '', format: 'json' };
-			} catch (e: any) {
+			} catch (e: unknown) {
 				return {
 					items: [],
 					count: 0,
-					error: e.message || 'Invalid JSON syntax',
+					error: e instanceof Error ? e.message : 'Invalid JSON syntax',
 					format: 'invalid_json'
 				};
 			}
@@ -382,7 +417,7 @@
 			.split(/\r?\n/)
 			.map((l) => l.trim())
 			.filter(Boolean);
-		const fallbackRows: any[] = [];
+		const fallbackRows: BatchItem[] = [];
 		lines.forEach((line) => {
 			const urlMatches = [...line.matchAll(/https?:\/\/[^\s,;<>"']+/gi)];
 			urlMatches.forEach((match, index) => {
@@ -472,7 +507,7 @@
 					<option value="create_new">+ Create New (Recommended)</option>
 					{#if playlists.length > 0}
 						<optgroup label="Existing Playlists">
-							{#each playlists as p}
+							{#each playlists as p (p.id || p._id || p.title)}
 								<option value={p.id || p._id}>{p.title}</option>
 							{/each}
 						</optgroup>
@@ -558,10 +593,10 @@
 								class="rounded-[6px] bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground"
 								>Video #{i + 1}</span
 							>
-							{#if (item as any).quality}
+							{#if item.quality}
 								<span
 									class="rounded-[6px] bg-primary/15 px-2 py-0.5 text-[11px] font-semibold text-primary"
-									>{(item as any).quality}</span
+									>{item.quality}</span
 								>
 							{/if}
 						</div>
@@ -807,7 +842,7 @@
 						<div
 							class="custom-scrollbar max-h-32 space-y-1.5 overflow-y-auto rounded-[6px] border border-emerald-500/20 bg-background/80 p-2 font-mono"
 						>
-							{#each parsedData.items.slice(0, 5) as preview, idx}
+							{#each parsedData.items.slice(0, 5) as preview, idx (preview.id)}
 								<div
 									class="flex items-center justify-between gap-2 border-b border-border/40 py-1 last:border-0"
 								>
@@ -815,11 +850,11 @@
 										<span class="shrink-0 text-[10px] text-muted-foreground">{idx + 1}.</span>
 										<span class="truncate font-medium text-foreground">{preview.title}</span>
 									</div>
-									{#if (preview as any).quality}
+									{#if preview.quality}
 										<span
 											class="shrink-0 rounded bg-primary/20 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-primary"
 										>
-											{(preview as any).quality}
+											{preview.quality}
 										</span>
 									{/if}
 								</div>

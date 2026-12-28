@@ -18,10 +18,15 @@ export function setAuthToken(token: string | null) {
 	try {
 		if (token) localStorage.setItem(TOKEN_KEY, token);
 		else localStorage.removeItem(TOKEN_KEY);
-	} catch {}
+	} catch {
+		/* ignore storage errors */
+	}
 }
 
-export async function fetchApi<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
+export async function fetchApi<T = unknown>(
+	endpoint: string,
+	options: RequestInit = {}
+): Promise<T> {
 	const isFormData = options.body instanceof FormData;
 	const headers: Record<string, string> = { ...(options.headers as Record<string, string>) };
 

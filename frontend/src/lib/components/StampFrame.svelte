@@ -2,20 +2,28 @@
 	import { getFallbackThumbnailUrl } from '#lib/postcards';
 	import { fetchApi } from '#lib/postbox';
 
+	interface StampVideo {
+		id?: string;
+		fileId?: string;
+		title?: string;
+		category?: string;
+		thumbnailUrl?: string;
+	}
+
 	let {
 		video,
 		class: className = '',
 		imgClass = '',
 		children = undefined
 	}: {
-		video: any;
+		video: StampVideo;
 		class?: string;
 		imgClass?: string;
 		children?: import('svelte').Snippet;
 	} = $props();
 
 	let fallbackUrl = $derived(
-		getFallbackThumbnailUrl(video.fileId || video.id, video.title, video.category)
+		getFallbackThumbnailUrl(video.fileId || video.id || '', video.title, video.category)
 	);
 	let fetchedUrl = $state('');
 	let isFetching = $state(false);
@@ -38,7 +46,7 @@
 		isFetching = true;
 		fetchedUrl = '';
 
-		fetchApi(`/videos/${videoId}/thumbnail`)
+		fetchApi<{ thumbnailUrl?: string }>(`/videos/${videoId}/thumbnail`)
 			.then((res) => {
 				if (isActive && res && res.thumbnailUrl) {
 					fetchedUrl = res.thumbnailUrl;

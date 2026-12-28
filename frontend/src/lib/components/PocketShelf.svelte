@@ -2,14 +2,18 @@
 	import { fetchApi } from '#lib/postbox';
 	import { Plus, X, ListVideo, Loader2, Check } from 'lucide-svelte';
 	import { getResident } from '#lib/resident.svelte';
-	import { onMount } from 'svelte';
 	import { fade, scale } from 'svelte/transition';
+
+	interface PlaylistItem {
+		id: string;
+		title: string;
+	}
 
 	const userState = getResident();
 
 	let { videoId, isOpen = $bindable(false) } = $props<{ videoId: string; isOpen: boolean }>();
 
-	let playlists: any[] = $state([]);
+	let playlists: PlaylistItem[] = $state([]);
 	let isLoading = $state(true);
 	let error = $state('');
 
@@ -35,7 +39,9 @@
 		isLoading = true;
 		error = '';
 		try {
-			const res = await fetchApi('/playlists');
+			const res = await fetchApi<{ playlists?: PlaylistItem[]; data?: PlaylistItem[] }>(
+				'/playlists'
+			);
 			playlists = res.playlists || res.data || [];
 
 			// Check which playlists contain this video
@@ -47,14 +53,14 @@
 				// assume false initially.
 				containsVideo[p.id] = false;
 			});
-		} catch (err: any) {
-			error = err.message || 'Failed to load playlists.';
+		} catch (err: unknown) {
+			error = err instanceof Error ? err.message : 'Failed to load playlists.';
 		} finally {
 			isLoading = false;
 		}
 	}
 
-	async function handleToggle(playlist: any) {
+	async function handleToggle(playlist: PlaylistItem) {
 		const pid = playlist.id;
 		if (savingStatus[pid] === 'saving') return;
 		savingStatus[pid] = 'saving';
@@ -62,7 +68,7 @@
 		try {
 			const action = containsVideo[pid] ? 'remove' : 'add';
 			// Using the TogglePlaylistVideoHandler which is mapped to POST /playlists/:id/videos
-			const res = await fetchApi(`/playlists/${pid}/videos`, {
+			await fetchApi(`/playlists/${pid}/videos`, {
 				method: 'POST',
 				body: JSON.stringify({ videoId, action })
 			});
@@ -85,7 +91,7 @@
 
 		isCreating = true;
 		try {
-			const res = await fetchApi('/playlists', {
+			const res = await fetchApi<{ playlist?: PlaylistItem }>('/playlists', {
 				method: 'POST',
 				body: JSON.stringify({ title: newPlaylistTitle.trim(), isPublic: true })
 			});
@@ -100,7 +106,7 @@
 				await handleToggle(created);
 			}
 			newPlaylistTitle = '';
-		} catch (err: any) {
+		} catch {
 			alert('Failed to create playlist');
 		} finally {
 			isCreating = false;
@@ -140,7 +146,7 @@
 					<div class="py-8 text-center font-medium text-rose-500">{error}</div>
 				{:else}
 					<div class="mb-4 space-y-1.5">
-						{#each playlists as playlist}
+						{#each playlists as playlist (playlist.id)}
 							<button
 								onclick={() => handleToggle(playlist)}
 								class="group flex w-full items-center justify-between rounded-[6px] p-3 text-left transition-colors hover:bg-slate-elevated/70"

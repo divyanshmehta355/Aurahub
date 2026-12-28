@@ -7,19 +7,23 @@
 	import { createQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
 
 	const userState = getResident();
-	import {
-		Bell,
-		Heart,
-		MessageSquare,
-		Reply,
-		Video,
-		CheckCheck,
-		Trash2,
-		X,
-		Loader2,
-		Sparkles
-	} from 'lucide-svelte';
-	import { Button } from '#lib/components/ui/button';
+	import { Bell, CheckCheck, Trash2, X, Loader2 } from 'lucide-svelte';
+
+	interface NotificationItem {
+		id: string;
+		type?: string;
+		isRead?: boolean;
+		videoId?: string;
+		createdAt?: string;
+		sender?: { username?: string; avatar?: string };
+		video?: { title?: string; thumbnailUrl?: string };
+		comment?: { text?: string };
+	}
+
+	interface NotificationsResponse {
+		notifications: NotificationItem[];
+		unreadCount: number;
+	}
 
 	const queryClient = useQueryClient();
 
@@ -28,10 +32,10 @@
 	let dropdownRef: HTMLDivElement | null = $state(null);
 
 	// Real-time toast state for new incoming notifications
-	let toastNotification = $state<any>(null);
-	let toastTimeout: any = null;
+	let toastNotification = $state<NotificationItem | null>(null);
+	let toastTimeout: ReturnType<typeof setTimeout> | null = null;
 
-	function showRealtimeToast(notif: any) {
+	function showRealtimeToast(notif: NotificationItem) {
 		toastNotification = notif;
 		if (toastTimeout) clearTimeout(toastTimeout);
 		toastTimeout = setTimeout(() => {
@@ -44,7 +48,7 @@
 			queryKey: ['notifications'],
 			queryFn: async () => {
 				if (!userState.user) return { notifications: [], unreadCount: 0 };
-				const res = await fetchApi('/notifications?limit=30').catch(() => ({
+				const res = await fetchApi<NotificationsResponse>('/notifications?limit=30').catch(() => ({
 					notifications: [],
 					unreadCount: 0
 				}));
@@ -71,7 +75,7 @@
 			try {
 				const data = JSON.parse(e.data);
 				if (typeof data.unreadCount === 'number') {
-					queryClient.setQueryData(['notifications'], (old: any) => ({
+					queryClient.setQueryData<NotificationsResponse>(['notifications'], (old) => ({
 						notifications: old?.notifications || [],
 						unreadCount: data.unreadCount
 					}));
@@ -85,11 +89,11 @@
 			try {
 				const data = JSON.parse(e.data);
 				if (data.event === 'new_notification' && data.notification) {
-					queryClient.setQueryData(['notifications'], (old: any) => {
+					queryClient.setQueryData<NotificationsResponse>(['notifications'], (old) => {
 						if (!old) {
 							return { notifications: [data.notification], unreadCount: data.unreadCount ?? 1 };
 						}
-						const exists = old.notifications.some((n: any) => n.id === data.notification.id);
+						const exists = old.notifications.some((n) => n.id === data.notification.id);
 						if (exists) return old;
 						return {
 							notifications: [data.notification, ...old.notifications],
@@ -98,41 +102,41 @@
 					});
 					showRealtimeToast(data.notification);
 				} else if (data.event === 'all_read') {
-					queryClient.setQueryData(['notifications'], (old: any) => {
+					queryClient.setQueryData<NotificationsResponse>(['notifications'], (old) => {
 						if (!old) return old;
 						return {
 							...old,
-							notifications: old.notifications.map((n: any) => ({ ...n, isRead: true })),
+							notifications: old.notifications.map((n) => ({ ...n, isRead: true })),
 							unreadCount: 0
 						};
 					});
 				} else if (data.event === 'notification_read') {
-					queryClient.setQueryData(['notifications'], (old: any) => {
+					queryClient.setQueryData<NotificationsResponse>(['notifications'], (old) => {
 						if (!old) return old;
 						return {
 							...old,
-							notifications: old.notifications.map((n: any) =>
+							notifications: old.notifications.map((n) =>
 								n.id === data.id ? { ...n, isRead: true } : n
 							),
 							unreadCount: data.unreadCount ?? Math.max(0, (old.unreadCount || 0) - 1)
 						};
 					});
 				} else if (data.event === 'notification_deleted') {
-					queryClient.setQueryData(['notifications'], (old: any) => {
+					queryClient.setQueryData<NotificationsResponse>(['notifications'], (old) => {
 						if (!old) return old;
 						return {
 							...old,
-							notifications: old.notifications.filter((n: any) => n.id !== data.id),
+							notifications: old.notifications.filter((n) => n.id !== data.id),
 							unreadCount: data.unreadCount ?? old.unreadCount
 						};
 					});
 				} else if (data.event === 'all_cleared') {
-					queryClient.setQueryData(['notifications'], {
+					queryClient.setQueryData<NotificationsResponse>(['notifications'], {
 						notifications: [],
 						unreadCount: 0
 					});
 				} else if (data.event === 'unread_count_updated') {
-					queryClient.setQueryData(['notifications'], (old: any) => ({
+					queryClient.setQueryData<NotificationsResponse>(['notifications'], (old) => ({
 						notifications: old?.notifications || [],
 						unreadCount: data.unreadCount
 					}));
@@ -222,7 +226,7 @@
 		};
 	});
 
-	function handleNotificationClick(n: any) {
+	function handleNotificationClick(n: NotificationItem) {
 		if (!n.isRead) {
 			markSingleReadMutation.mutate(n.id);
 		}
@@ -265,7 +269,7 @@
 	const notifications = $derived(notificationsQuery.data?.notifications || []);
 	const unreadCount = $derived(notificationsQuery.data?.unreadCount || 0);
 	const filteredNotifications = $derived(
-		activeFilter === 'unread' ? notifications.filter((n: any) => !n.isRead) : notifications
+		activeFilter === 'unread' ? notifications.filter((n) => !n.isRead) : notifications
 	);
 </script>
 
@@ -287,7 +291,7 @@
 		<button
 			type="button"
 			class="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-left"
-			onclick={() => handleNotificationClick(toastNotification)}
+			onclick={() => toastNotification && handleNotificationClick(toastNotification)}
 		>
 			<p class="truncate text-xs font-semibold text-[var(--text)]">
 				{toastNotification.sender?.username || 'Someone'}
@@ -480,7 +484,7 @@
 								<div
 									class="mt-1 flex items-center gap-1.5 text-xs text-[var(--text-2)] tabular-nums"
 								>
-									<span>{formatTimeAgo(n.createdAt)}</span>
+									<span>{formatTimeAgo(n.createdAt || '')}</span>
 									{#if !n.isRead}
 										<span class="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"></span>
 									{/if}

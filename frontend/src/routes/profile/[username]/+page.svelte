@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SvelteSet } from 'svelte/reactivity';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { fetchApi } from '#lib/postbox';
@@ -20,27 +21,67 @@
 	const queryClient = useQueryClient();
 	let username = $derived(page.params.username);
 
+	interface ProfileVideo {
+		id: string;
+		fileId?: string;
+		title: string;
+		isShort?: boolean;
+		duration?: number;
+		views?: number;
+		thumbnailUrl?: string;
+		category?: string;
+		createdAt?: string;
+		created_at?: string;
+	}
+
+	interface ProfilePage {
+		user: {
+			id: string;
+			username: string;
+			avatar?: string;
+			banner?: string;
+			bio?: string;
+			subscriberCount?: number;
+			isSubscribed?: boolean;
+		};
+		videos?: ProfileVideo[];
+		hasMore?: boolean;
+		currentPage?: number;
+	}
+
+	interface ProfileInfiniteData {
+		pages: ProfilePage[];
+		pageParams: number[];
+	}
+
+	interface SubscribeContext {
+		previous?: ProfileInfiniteData;
+		queryKey: unknown[];
+	}
+
 	let profileQuery = createInfiniteQuery(
 		() => {
 			const matchesSsr = !contentModeState.isAdult && data.profile?.user?.username === username;
 			return {
 				queryKey: ['profile', username, contentModeState.isAdult],
 				queryFn: async ({ pageParam = 1 }) =>
-					await fetchApi(`/users/profile/${username}?page=${pageParam}&limit=12`),
-				getNextPageParam: (lastPage: any) =>
+					await fetchApi<ProfilePage>(`/users/profile/${username}?page=${pageParam}&limit=12`),
+				getNextPageParam: (lastPage: ProfilePage) =>
 					lastPage?.hasMore ? (lastPage.currentPage || 1) + 1 : undefined,
 				initialPageParam: 1,
-				initialData: matchesSsr ? { pages: [data.profile], pageParams: [1] } : undefined
+				initialData: matchesSsr
+					? { pages: [data.profile as ProfilePage], pageParams: [1] }
+					: undefined
 			};
 		},
 		() => queryClient
 	);
 
 	let firstPage = $derived(profileQuery.data?.pages?.[0]);
-	let activeProfile = $derived(firstPage ?? data.profile);
+	let activeProfile = $derived(firstPage ?? (data.profile as ProfilePage | null));
 	let profileVideos = $derived.by(() => {
-		const seen = new Set<string>();
-		const list: any[] = [];
+		const seen = new SvelteSet<string>();
+		const list: ProfileVideo[] = [];
 		for (const p of profileQuery.data?.pages || []) {
 			for (const v of p?.videos || []) {
 				if (v.isShort) continue;
@@ -61,11 +102,11 @@
 		onMutate: async () => {
 			const queryKey = ['profile', username, contentModeState.isAdult];
 			await queryClient.cancelQueries({ queryKey });
-			const previous = queryClient.getQueryData(queryKey);
-			queryClient.setQueryData(queryKey, (old: any) => {
+			const previous = queryClient.getQueryData<ProfileInfiniteData>(queryKey);
+			queryClient.setQueryData<ProfileInfiniteData>(queryKey, (old) => {
 				if (!old?.pages?.[0]?.user) return old;
 				const nextSubscribed = !old.pages[0].user.isSubscribed;
-				const updatedFirst = {
+				const updatedFirst: ProfilePage = {
 					...old.pages[0],
 					user: {
 						...old.pages[0].user,
@@ -83,7 +124,7 @@
 			});
 			return { previous, queryKey };
 		},
-		onError: (_err, _vars, context: any) => {
+		onError: (_err, _vars, context: SubscribeContext | undefined) => {
 			if (context?.queryKey && context.previous !== undefined) {
 				queryClient.setQueryData(context.queryKey, context.previous);
 			}
@@ -148,7 +189,7 @@
 			</div>
 		</div>
 		<div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-			{#each Array(8) as _}
+			{#each { length: 8 }, i (i)}
 				<div class="flex flex-col gap-2">
 					<Skeleton class="aspect-video w-full" />
 					<Skeleton class="h-3.5 w-11/12" />
@@ -254,7 +295,7 @@
 								{video.title}
 							</h3>
 							<p class="text-xs text-[var(--text-2)] tabular-nums">
-								{formatViews(video.views)} views · {new Date(
+								{formatViews(video.views || 0)} views · {new Date(
 									video.created_at || video.createdAt || Date.now()
 								).toLocaleDateString()}
 							</p>

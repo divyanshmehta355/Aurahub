@@ -16,6 +16,33 @@
 	import { Button } from '#lib/components/ui/button';
 	import { Input } from '#lib/components/ui/input';
 
+	import type { TmdbMetadata } from '#lib/types';
+
+	interface PlaylistVideo {
+		id: string;
+		fileId?: string;
+		title: string;
+		thumbnailUrl?: string;
+		category?: string;
+		duration?: number;
+		views?: number;
+		uploader?: { username?: string; avatar?: string };
+		uploader_username?: string;
+		uploader_avatar?: string;
+	}
+
+	interface PlaylistDetail {
+		id: string;
+		title: string;
+		isPublic?: boolean;
+		ownerId?: string;
+		userId?: string;
+		user?: { username?: string };
+		videos?: PlaylistVideo[];
+		tmdb?: TmdbMetadata | null;
+		playlist?: PlaylistDetail;
+	}
+
 	let { data } = $props();
 
 	const queryClient = useQueryClient();
@@ -31,19 +58,19 @@
 			return {
 				queryKey: ['playlist', id],
 				queryFn: async () => {
-					const res = await fetchApi(`/playlists/${id}`);
+					const res = await fetchApi<PlaylistDetail>(`/playlists/${id}`);
 					const playlist = res.playlist || res;
 					if (res.videos) playlist.videos = res.videos;
 					editName = playlist.title;
 					return playlist;
 				},
-				initialData: matchesSsr ? data.playlist : undefined
+				initialData: matchesSsr ? (data.playlist as PlaylistDetail) : undefined
 			};
 		},
 		() => queryClient
 	);
 
-	let activePlaylist = $derived(playlistQuery.data ?? data.playlist);
+	let activePlaylist = $derived(playlistQuery.data ?? (data.playlist as PlaylistDetail | null));
 
 	const updateTitleMutation = createMutation(
 		() => ({
@@ -55,7 +82,9 @@
 			},
 			onSuccess: (_, newTitle) => {
 				isEditing = false;
-				queryClient.setQueryData(['playlist', id], (old: any) => ({ ...old, title: newTitle }));
+				queryClient.setQueryData<PlaylistDetail>(['playlist', id], (old) =>
+					old ? { ...old, title: newTitle } : old
+				);
 			}
 		}),
 		() => queryClient
@@ -64,17 +93,16 @@
 	const togglePrivacyMutation = createMutation(
 		() => ({
 			mutationFn: async () => {
-				const current = queryClient.getQueryData(['playlist', id]) as any;
+				const current = queryClient.getQueryData<PlaylistDetail>(['playlist', id]);
 				return await fetchApi(`/playlists/${id}`, {
 					method: 'PUT',
-					body: JSON.stringify({ isPublic: !current.isPublic, title: current.title })
+					body: JSON.stringify({ isPublic: !current?.isPublic, title: current?.title })
 				});
 			},
 			onSuccess: () => {
-				queryClient.setQueryData(['playlist', id], (old: any) => ({
-					...old,
-					isPublic: !old.isPublic
-				}));
+				queryClient.setQueryData<PlaylistDetail>(['playlist', id], (old) =>
+					old ? { ...old, isPublic: !old.isPublic } : old
+				);
 			}
 		}),
 		() => queryClient
@@ -89,10 +117,14 @@
 				});
 			},
 			onSuccess: (_, videoId) => {
-				queryClient.setQueryData(['playlist', id], (old: any) => ({
-					...old,
-					videos: old.videos.filter((v: any) => v.id !== videoId && v.fileId !== videoId)
-				}));
+				queryClient.setQueryData<PlaylistDetail>(['playlist', id], (old) =>
+					old
+						? {
+								...old,
+								videos: (old.videos || []).filter((v) => v.id !== videoId && v.fileId !== videoId)
+							}
+						: old
+				);
 			}
 		}),
 		() => queryClient
@@ -141,7 +173,7 @@
 				<Skeleton class="h-9 w-full" />
 			</div>
 			<div class="space-y-3">
-				{#each Array(4) as _}
+				{#each { length: 4 }, i (i)}
 					<div class="flex gap-3">
 						<Skeleton class="aspect-video w-36 shrink-0" />
 						<div class="flex-1 space-y-2">
@@ -348,7 +380,7 @@
 									<Button
 										variant="ghost"
 										size="icon-xs"
-										onclick={() => removeVideoMutation.mutate(video.id || video.fileId)}
+										onclick={() => removeVideoMutation.mutate(video.id || video.fileId || '')}
 										class="shrink-0 text-[var(--text-2)] hover:text-[var(--danger)]"
 										title="Remove from playlist"
 										aria-label="Remove from playlist"

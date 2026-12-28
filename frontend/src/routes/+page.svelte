@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import type { Snapshot } from './$types';
 	import { fetchApi } from '#lib/postbox';
 	import { resolveAvatar } from '#lib/avatar';
@@ -46,16 +47,38 @@
 		if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
 	}
 
+	interface FeedVideo {
+		id: string;
+		fileId?: string;
+		title: string;
+		isShort?: boolean;
+		duration?: number;
+		views?: number;
+		thumbnailUrl?: string;
+		category?: string;
+		createdAt?: string;
+		created_at?: string;
+		uploader?: { username?: string; avatar?: string };
+		uploader_username?: string;
+		uploader_avatar?: string;
+	}
+
+	interface FeedPage {
+		videos?: FeedVideo[];
+		currentPage: number;
+		totalPages: number;
+	}
+
 	let query = createInfiniteQuery(
 		() => ({
 			queryKey: ['videos', limit, contentModeState.isAdult, feedSeed],
 			queryFn: async ({ pageParam = 1 }) => {
 				const seedParam = feedSeed ? `&seed=${feedSeed}` : '';
-				return await fetchApi(
+				return await fetchApi<FeedPage>(
 					`/videos?type=standard&page=${pageParam}&limit=${limit}&sort=recommended${seedParam}`
 				);
 			},
-			getNextPageParam: (lastPage: any) =>
+			getNextPageParam: (lastPage: FeedPage) =>
 				lastPage.currentPage < lastPage.totalPages ? lastPage.currentPage + 1 : undefined,
 			initialPageParam: 1
 		}),
@@ -94,8 +117,8 @@
 	}
 
 	let standardVideos = $derived.by(() => {
-		const seen = new Set<string>();
-		const list: any[] = [];
+		const seen = new SvelteSet<string>();
+		const list: FeedVideo[] = [];
 		for (const p of query.data?.pages || []) {
 			for (const v of p?.videos || []) {
 				if (v.isShort) continue;
@@ -139,7 +162,7 @@
 			aria-busy="true"
 			aria-label="Loading videos"
 		>
-			{#each Array(12) as _}
+			{#each { length: 12 }, i (i)}
 				<div class="flex flex-col gap-2">
 					<Skeleton class="aspect-video w-full" />
 					<div class="flex items-start gap-2.5">
@@ -209,8 +232,8 @@
 							</h3>
 							<p class="truncate text-xs text-[var(--text-2)]">{uname}</p>
 							<p class="text-xs text-[var(--text-2)] tabular-nums">
-								{formatViews(video.views)} views · {formatTimeAgo(
-									video.createdAt || video.created_at
+								{formatViews(video.views || 0)} views · {formatTimeAgo(
+									video.createdAt || video.created_at || ''
 								)}
 							</p>
 						</div>

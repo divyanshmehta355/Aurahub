@@ -9,11 +9,32 @@
 
 	const queryClient = useQueryClient();
 
+	interface WatchLaterVideo {
+		id: string;
+		fileId?: string;
+		title: string;
+		description?: string;
+		views?: number;
+		thumbnailUrl?: string;
+		category?: string;
+		createdAt?: string;
+		created_at?: string;
+		uploader?: { username?: string; avatar?: string };
+		uploader_username?: string;
+		uploader_avatar?: string;
+	}
+
+	interface WatchLaterEntry extends Partial<WatchLaterVideo> {
+		video?: WatchLaterVideo;
+	}
+
 	const watchLaterQuery = createQuery(
 		() => ({
 			queryKey: ['watch-later'],
 			queryFn: async () => {
-				const res = await fetchApi('/user/watch-later');
+				const res = await fetchApi<{ videos?: WatchLaterEntry[]; items?: WatchLaterEntry[] }>(
+					'/user/watch-later'
+				);
 				return res.videos || res.items || [];
 			}
 		}),
@@ -97,7 +118,7 @@
 
 	{#if watchLaterQuery.isPending}
 		<div class="flex flex-col gap-4" aria-busy="true">
-			{#each Array(5) as _}
+			{#each { length: 5 }, i (i)}
 				<div class="flex flex-col gap-3 sm:flex-row">
 					<Skeleton class="aspect-video w-full shrink-0 sm:w-60" />
 					<div class="flex-1 space-y-2 py-0.5">
@@ -125,7 +146,7 @@
 		</div>
 	{:else}
 		<div class="flex flex-col gap-4">
-			{#each watchLaterQuery.data as item}
+			{#each watchLaterQuery.data as item, i (item.video?.id || item.video?.fileId || item.id || item.fileId || i)}
 				{@const video = item.video || item}
 				{@const uname = video.uploader?.username || video.uploader_username || 'Unknown'}
 				{@const avatar = resolveAvatar(video.uploader?.avatar || video.uploader_avatar, uname)}
@@ -151,8 +172,8 @@
 							<span class="truncate">{uname}</span>
 						</div>
 						<p class="mt-0.5 text-xs text-[var(--text-2)] tabular-nums">
-							{formatViews(video.views)} views · {formatTimeAgo(
-								video.createdAt || video.created_at
+							{formatViews(video.views || 0)} views · {formatTimeAgo(
+								video.createdAt || video.created_at || ''
 							)}
 						</p>
 						{#if video.description}
@@ -162,7 +183,7 @@
 							variant="ghost"
 							size="icon-xs"
 							class="absolute top-0 right-0 text-[var(--text-2)] hover:text-[var(--danger)]"
-							onclick={(e: MouseEvent) => handleRemove(e, video.id || video.fileId)}
+							onclick={(e: MouseEvent) => handleRemove(e, video.id || video.fileId || '')}
 							title="Remove from watch later"
 							aria-label="Remove from watch later"
 						>

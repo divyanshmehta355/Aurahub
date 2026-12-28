@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ShieldAlert, AlertTriangle, CheckCircle, X } from 'lucide-svelte';
+	import { ShieldAlert, CheckCircle, X } from 'lucide-svelte';
 	import { Button } from '#lib/components/ui/button';
 	import { getContentMode } from '#lib/gatekeeper.svelte';
 

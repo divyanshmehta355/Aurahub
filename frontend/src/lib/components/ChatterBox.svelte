@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MessageSquare, Loader2, Trash2 } from 'lucide-svelte';
+	import { Loader2, Trash2 } from 'lucide-svelte';
 	import { Button } from '#lib/components/ui/button';
 	import { Input } from '#lib/components/ui/input';
 	import { Skeleton } from '#lib/components/ui/skeleton';
@@ -7,6 +7,30 @@
 	import { resolveAvatar } from '#lib/avatar';
 	import { getResident } from '#lib/resident.svelte';
 	import { createQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
+
+	interface CommentActor {
+		id?: string;
+		_id?: string;
+		username?: string;
+		avatar?: string;
+	}
+
+	interface CommentItem {
+		id?: string;
+		_id?: string;
+		content?: string;
+		text?: string;
+		createdAt?: string;
+		created_at?: string;
+		authorId?: string;
+		author?: CommentActor;
+		user?: CommentActor;
+	}
+
+	interface CommentMutationContext {
+		previous?: CommentItem[];
+		prevText?: string;
+	}
 
 	const userState = getResident();
 
@@ -21,7 +45,7 @@
 		resolvedVideoId?: string;
 		uploaderUsername?: string;
 		uploaderId?: string;
-		streamedComments?: Promise<any[]> | null;
+		streamedComments?: Promise<CommentItem[]> | null;
 	} = $props();
 
 	const queryClient = useQueryClient();
@@ -38,7 +62,9 @@
 					consumedStreamedId = activeVideoId;
 					return await streamedComments;
 				}
-				const res = await fetchApi(`/comments/${activeVideoId}`);
+				const res = await fetchApi<{ comments?: CommentItem[]; data?: CommentItem[] }>(
+					`/comments/${activeVideoId}`
+				);
 				return res.comments || res.data || [];
 			}
 		}),
@@ -55,9 +81,9 @@
 			},
 			onMutate: async (content: string) => {
 				await queryClient.cancelQueries({ queryKey: ['comments', activeVideoId] });
-				const previous = queryClient.getQueryData(['comments', activeVideoId]);
+				const previous = queryClient.getQueryData<CommentItem[]>(['comments', activeVideoId]);
 				const prevText = newCommentText;
-				const tempComment = {
+				const tempComment: CommentItem = {
 					id: `temp-${Date.now()}`,
 					content,
 					text: content,
@@ -70,13 +96,13 @@
 					}
 				};
 				newCommentText = '';
-				queryClient.setQueryData(['comments', activeVideoId], (old: any) => [
+				queryClient.setQueryData<CommentItem[]>(['comments', activeVideoId], (old) => [
 					tempComment,
 					...(Array.isArray(old) ? old : [])
 				]);
 				return { previous, prevText };
 			},
-			onError: (_err, _vars, context: any) => {
+			onError: (_err, _vars, context: CommentMutationContext | undefined) => {
 				if (context?.previous !== undefined) {
 					queryClient.setQueryData(['comments', activeVideoId], context.previous);
 				}
@@ -101,13 +127,13 @@
 			},
 			onMutate: async (commentId: string) => {
 				await queryClient.cancelQueries({ queryKey: ['comments', activeVideoId] });
-				const previous = queryClient.getQueryData(['comments', activeVideoId]);
-				queryClient.setQueryData(['comments', activeVideoId], (old: any) =>
-					Array.isArray(old) ? old.filter((c: any) => (c.id || c._id) !== commentId) : old
+				const previous = queryClient.getQueryData<CommentItem[]>(['comments', activeVideoId]);
+				queryClient.setQueryData<CommentItem[]>(['comments', activeVideoId], (old) =>
+					Array.isArray(old) ? old.filter((c) => (c.id || c._id) !== commentId) : old
 				);
 				return { previous };
 			},
-			onError: (_err, _vars, context: any) => {
+			onError: (_err, _vars, context: CommentMutationContext | undefined) => {
 				if (context?.previous !== undefined) {
 					queryClient.setQueryData(['comments', activeVideoId], context.previous);
 				}
@@ -132,7 +158,7 @@
 		commentMutation.mutate(newCommentText.trim());
 	}
 
-	function canDeleteComment(comment: any): boolean {
+	function canDeleteComment(comment: CommentItem): boolean {
 		if (!userState.user) return false;
 		const uid = userState.user.id;
 		const uname = userState.user.username;
@@ -212,7 +238,7 @@
 	<!-- Comments list -->
 	<div class="divide-y divide-[var(--border)]">
 		{#if commentsQuery.isPending}
-			{#each Array(3) as _}
+			{#each { length: 3 }, i (i)}
 				<div class="flex gap-3 py-3">
 					<Skeleton class="h-7 w-7 shrink-0 rounded-full" />
 					<div class="flex-1 space-y-1.5">
@@ -250,13 +276,13 @@
 									</span>
 								{/if}
 								<span class="text-[var(--text-2)] tabular-nums">
-									{formatTimeAgo(comment.createdAt || comment.created_at)}
+									{formatTimeAgo(comment.createdAt || comment.created_at || '')}
 								</span>
 							</div>
 							{#if canDeleteComment(comment)}
 								<button
 									type="button"
-									onclick={() => handleDeleteComment(comment.id || comment._id)}
+									onclick={() => handleDeleteComment(comment.id || comment._id || '')}
 									disabled={deleteCommentMutation.isPending}
 									class="cursor-pointer rounded-[6px] p-1 text-[var(--text-2)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 hover:bg-[var(--surface)] hover:text-[var(--danger)] focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
 									title="Delete comment"

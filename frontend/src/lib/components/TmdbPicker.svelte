@@ -53,7 +53,7 @@
 			searchQuery = initialQuery
 				.replace(/\b(1080p|720p|480p|2160p|4k|web-?dl|webrip|bluray|hevc|x264|x265)\b.*$/i, '')
 				.replace(/[._]/g, ' ')
-				.replace(/^download\s*[:\-]?\s*/i, '')
+				.replace(/^download\s*[:-]?\s*/i, '')
 				.trim();
 			const epMatch = initialQuery.match(/\bS(\d{1,2})E(\d{1,3})\b/i);
 			season = epMatch ? String(Number(epMatch[1])) : '';
@@ -76,15 +76,17 @@
 		hasSearched = true;
 		try {
 			const params = new URLSearchParams({ q, type: mediaFilter });
-			const res = await fetchApi(`/tmdb/search?${params.toString()}`);
+			const res = await fetchApi<{ configured?: boolean; results?: PickerItem[] }>(
+				`/tmdb/search?${params.toString()}`
+			);
 			if (res?.configured === false) {
 				errorMsg = 'TMDB credentials are not configured on the backend.';
 				results = [];
 				return;
 			}
 			results = res?.results || [];
-		} catch (err: any) {
-			errorMsg = err?.message || 'TMDB search failed.';
+		} catch (err: unknown) {
+			errorMsg = err instanceof Error ? err.message : 'TMDB search failed.';
 			results = [];
 		} finally {
 			isSearching = false;
@@ -97,7 +99,7 @@
 		try {
 			const parsedSe = item.mediaType === 'tv' && season.trim() ? Number(season) : null;
 			const parsedEp = item.mediaType === 'tv' && episode.trim() ? Number(episode) : null;
-			const res = await fetchApi(`/videos/${videoId}/tmdb`, {
+			const res = await fetchApi<{ video?: AppliedMatch }>(`/videos/${videoId}/tmdb`, {
 				method: 'POST',
 				body: JSON.stringify({
 					tmdbId: item.id,
@@ -110,8 +112,8 @@
 			if (res?.video) {
 				onApplied?.(res.video);
 			}
-		} catch (err: any) {
-			errorMsg = err?.message || 'Failed to apply TMDB metadata.';
+		} catch (err: unknown) {
+			errorMsg = err instanceof Error ? err.message : 'Failed to apply TMDB metadata.';
 		} finally {
 			applyingId = null;
 		}

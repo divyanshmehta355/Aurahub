@@ -10,7 +10,6 @@
 		AlertCircle,
 		Link as LinkIcon,
 		ListVideo,
-		Loader2,
 		Hash,
 		Plus
 	} from 'lucide-svelte';
@@ -31,7 +30,10 @@
 		() => ({
 			queryKey: ['my-playlists'],
 			queryFn: async () => {
-				const res = await fetchApi('/playlists/my-playlists');
+				const res =
+					await fetchApi<Array<{ id?: string; _id?: string; title: string }>>(
+						'/playlists/my-playlists'
+					);
 				return res || [];
 			}
 		}),
@@ -75,7 +77,9 @@
 		if (currentXhr) {
 			try {
 				currentXhr.abort();
-			} catch {}
+			} catch {
+				/* ignore abort error */
+			}
 			currentXhr = null;
 		}
 		isUploading = false;
@@ -91,7 +95,9 @@
 		if (currentXhr) {
 			try {
 				currentXhr.abort();
-			} catch {}
+			} catch {
+				/* ignore abort error */
+			}
 			currentXhr = null;
 		}
 	});
@@ -272,7 +278,11 @@
 
 		try {
 			// 1. Get the direct upload URL from the Aura API
-			const initRes = await fetchApi('/videos/get-upload-url');
+			const initRes = await fetchApi<{
+				url?: string;
+				uploadUrl?: string;
+				result?: { url?: string };
+			}>('/videos/get-upload-url');
 			if (isCancelled) return;
 
 			const targetUploadUrl = initRes?.url || initRes?.result?.url || initRes?.uploadUrl;
@@ -282,7 +292,9 @@
 
 			// 2. Directly upload the video file to the upload URL with real-time progress & speed
 			statusMessage = 'Uploading video...';
-			const uploadResult = await new Promise<any>((resolve, reject) => {
+			const uploadResult = await new Promise<
+				string | { id?: string; videoId?: string; result?: { id?: string } }
+			>((resolve, reject) => {
 				const xhr = new XMLHttpRequest();
 				currentXhr = xhr;
 				xhr.open('POST', targetUploadUrl);
@@ -377,10 +389,9 @@
 
 			// Extract file ID returned by the upload service
 			const finalVideoId =
-				uploadResult?.result?.id ||
-				uploadResult?.id ||
-				uploadResult?.videoId ||
-				(typeof uploadResult === 'string' && uploadResult.trim());
+				typeof uploadResult === 'string'
+					? uploadResult.trim()
+					: uploadResult?.result?.id || uploadResult?.id || uploadResult?.videoId || '';
 
 			if (!finalVideoId) {
 				throw new Error('Upload completed, but no video ID was received from the service.');
@@ -407,11 +418,12 @@
 
 			fileId = finalVideoId;
 			success = true;
-		} catch (err: any) {
-			if (isCancelled || err.message === 'Upload cancelled.') {
+		} catch (err: unknown) {
+			const msg = err instanceof Error ? err.message : '';
+			if (isCancelled || msg === 'Upload cancelled.') {
 				error = 'Upload was cancelled.';
 			} else {
-				error = err.message || 'Upload failed.';
+				error = msg || 'Upload failed.';
 			}
 		} finally {
 			currentXhr = null;
@@ -437,7 +449,7 @@
 		statusMessage = 'Queuing remote upload...';
 
 		try {
-			const startRes = await fetchApi('/videos/remote-upload/start', {
+			const startRes = await fetchApi<{ id?: string }>('/videos/remote-upload/start', {
 				method: 'POST',
 				body: JSON.stringify({ videoUrl })
 			});
@@ -451,7 +463,18 @@
 			while (!isCancelled && isUploading) {
 				await new Promise((r) => setTimeout(r, 4000));
 				if (isCancelled || !isUploading) break;
-				const statusRes = await fetchApi(`/videos/remote-upload/status?id=${remoteId}`);
+				const statusRes = await fetchApi<
+					Record<
+						string,
+						{
+							status?: string;
+							linkid?: string;
+							error_message?: string;
+							bytes_loaded?: number;
+							bytes_total?: number;
+						}
+					>
+				>(`/videos/remote-upload/status?id=${remoteId}`);
 				if (isCancelled || !isUploading) break;
 				const statusData = statusRes[remoteId];
 
@@ -459,7 +482,7 @@
 					if (statusData.status === 'finished') {
 						uploadProgress = 100;
 						statusMessage = 'Publishing video...';
-						const finalVideoId = statusData.linkid;
+						const finalVideoId = statusData.linkid || '';
 
 						const finalData = new FormData();
 						finalData.append('videoId', finalVideoId);
@@ -495,11 +518,12 @@
 					}
 				}
 			}
-		} catch (err: any) {
-			if (isCancelled || err.message === 'Upload cancelled.') {
+		} catch (err: unknown) {
+			const msg = err instanceof Error ? err.message : '';
+			if (isCancelled || msg === 'Upload cancelled.') {
 				error = 'Upload was cancelled.';
 			} else {
-				error = err.message || 'Remote upload failed.';
+				error = msg || 'Remote upload failed.';
 			}
 		} finally {
 			isUploading = false;
@@ -510,7 +534,9 @@
 		if (currentXhr) {
 			try {
 				currentXhr.abort();
-			} catch {}
+			} catch {
+				/* ignore abort error */
+			}
 			currentXhr = null;
 		}
 		isCancelled = false;
@@ -816,7 +842,7 @@
 
 												<!-- Supported Format Pill Chips -->
 												<div class="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-													{#each ['MP4', 'WebM', 'OGG', 'MOV', 'MKV'] as fmt}
+													{#each ['MP4', 'WebM', 'OGG', 'MOV', 'MKV'] as fmt (fmt)}
 														<span
 															class="rounded-md border border-border/70 bg-muted/60 px-2 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground transition-colors group-hover:border-primary/30 group-hover:text-foreground"
 														>
@@ -939,7 +965,7 @@
 							<!-- Suggested Tag Quick-Pills -->
 							<div class="flex flex-wrap items-center gap-1.5 pt-0.5">
 								<span class="text-[11px] font-medium text-muted-foreground">Suggested:</span>
-								{#each suggestedTags as suggestion}
+								{#each suggestedTags as suggestion (suggestion)}
 									{#if !tags.includes(suggestion)}
 										<button
 											type="button"

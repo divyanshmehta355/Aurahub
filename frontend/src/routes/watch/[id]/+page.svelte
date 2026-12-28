@@ -41,11 +41,38 @@
 	let lastTrackedVideoId = '';
 	let playerSlot = $state<HTMLDivElement | null>(null);
 
+	import type { VideoDetail } from '#lib/types';
+
+	interface SystemStatus {
+		freeze_streaming?: boolean;
+		freezeStreaming?: boolean;
+	}
+
+	interface UploaderProfileResponse {
+		user?: {
+			subscriberCount?: number;
+			isSubscribed?: boolean;
+		};
+	}
+
+	interface LikeResponse {
+		isLiked?: boolean;
+		likesCount?: number;
+		likes?: number;
+	}
+
+	interface SubscribeContext {
+		prevProfile?: UploaderProfileResponse;
+		prevVideo?: VideoDetail;
+	}
+
 	function toggleTheaterMode() {
 		isTheaterMode = !isTheaterMode;
 		try {
 			localStorage.setItem('aurahub_theater_mode', String(isTheaterMode));
-		} catch {}
+		} catch {
+			/* ignore storage errors */
+		}
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {
@@ -66,7 +93,9 @@
 		contentModeState.init();
 		try {
 			if (localStorage.getItem('aurahub_theater_mode') === 'true') isTheaterMode = true;
-		} catch {}
+		} catch {
+			/* ignore storage errors */
+		}
 		window.addEventListener('keydown', handleKeyDown);
 		return () => window.removeEventListener('keydown', handleKeyDown);
 	});
@@ -74,7 +103,7 @@
 	const systemStatusQuery = createQuery(
 		() => ({
 			queryKey: ['system', 'status'],
-			queryFn: async () => await fetchApi('/system/status'),
+			queryFn: async () => await fetchApi<SystemStatus>('/system/status'),
 			refetchInterval: 12000
 		}),
 		() => queryClient
@@ -90,8 +119,8 @@
 				!!data.video && (data.video.fileId === videoId || data.video.id === videoId);
 			return {
 				queryKey: ['video', videoId],
-				queryFn: async () => await fetchApi(`/videos/${videoId}`),
-				initialData: matchesSsr ? data.video : undefined
+				queryFn: async () => await fetchApi<VideoDetail>(`/videos/${videoId}`),
+				initialData: matchesSsr ? (data.video as VideoDetail) : undefined
 			};
 		},
 		() => queryClient
@@ -123,7 +152,8 @@
 	const uploaderQuery = createQuery(
 		() => ({
 			queryKey: ['profile', uploaderUsername],
-			queryFn: async () => await fetchApi(`/users/profile/${uploaderUsername}`),
+			queryFn: async () =>
+				await fetchApi<UploaderProfileResponse>(`/users/profile/${uploaderUsername}`),
 			enabled: !!uploaderUsername && activeVideo?.uploader?.subscribersCount === undefined
 		}),
 		() => queryClient
@@ -188,12 +218,14 @@
 		() => ({
 			mutationFn: async (action: 'like' | 'unlike') => {
 				const idToUse = videoQuery.data?.id || videoId;
-				return await fetchApi(`/videos/${idToUse}/like?action=${action}`, { method: 'POST' });
+				return await fetchApi<LikeResponse>(`/videos/${idToUse}/like?action=${action}`, {
+					method: 'POST'
+				});
 			},
 			onMutate: async (action) => {
 				await queryClient.cancelQueries({ queryKey: ['video', videoId] });
-				const previous = queryClient.getQueryData(['video', videoId]);
-				queryClient.setQueryData(['video', videoId], (old: any) => {
+				const previous = queryClient.getQueryData<VideoDetail>(['video', videoId]);
+				queryClient.setQueryData<VideoDetail>(['video', videoId], (old) => {
 					if (!old) return old;
 					const currentLikes = typeof old.likesCount === 'number' ? old.likesCount : old.likes || 0;
 					return {
@@ -204,17 +236,21 @@
 				});
 				return { previous };
 			},
-			onError: (_err, _vars, context: any) => {
+			onError: (_err, _vars, context: { previous?: VideoDetail } | undefined) => {
 				queryClient.setQueryData(['video', videoId], context?.previous);
 			},
 			onSuccess: (data) => {
 				if (data && (typeof data.likesCount === 'number' || typeof data.likes === 'number')) {
 					const count = typeof data.likesCount === 'number' ? data.likesCount : data.likes;
-					queryClient.setQueryData(['video', videoId], (old: any) => ({
-						...old,
-						isLiked: data.isLiked,
-						likesCount: count
-					}));
+					queryClient.setQueryData<VideoDetail>(['video', videoId], (old) =>
+						old
+							? {
+									...old,
+									isLiked: data.isLiked,
+									likesCount: count
+								}
+							: old
+					);
 				}
 			},
 			onSettled: () => {
@@ -231,12 +267,15 @@
 			onMutate: async () => {
 				await queryClient.cancelQueries({ queryKey: ['profile', uploaderUsername] });
 				await queryClient.cancelQueries({ queryKey: ['video', videoId] });
-				const prevProfile = queryClient.getQueryData(['profile', uploaderUsername]);
-				const prevVideo = queryClient.getQueryData(['video', videoId]);
+				const prevProfile = queryClient.getQueryData<UploaderProfileResponse>([
+					'profile',
+					uploaderUsername
+				]);
+				const prevVideo = queryClient.getQueryData<VideoDetail>(['video', videoId]);
 				const nextSubscribed = !isSubscribed;
 				const delta = nextSubscribed ? 1 : -1;
 
-				queryClient.setQueryData(['profile', uploaderUsername], (old: any) => {
+				queryClient.setQueryData<UploaderProfileResponse>(['profile', uploaderUsername], (old) => {
 					if (!old?.user) return old;
 					return {
 						...old,
@@ -247,7 +286,7 @@
 						}
 					};
 				});
-				queryClient.setQueryData(['video', videoId], (old: any) => {
+				queryClient.setQueryData<VideoDetail>(['video', videoId], (old) => {
 					if (!old?.uploader) return old;
 					return {
 						...old,
@@ -260,7 +299,7 @@
 				});
 				return { prevProfile, prevVideo };
 			},
-			onError: (_err, _vars, context: any) => {
+			onError: (_err, _vars, context: SubscribeContext | undefined) => {
 				if (context?.prevProfile !== undefined) {
 					queryClient.setQueryData(['profile', uploaderUsername], context.prevProfile);
 				}
@@ -451,22 +490,22 @@
 						class="flex flex-col gap-3 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-center sm:justify-between"
 					>
 						<div class="flex min-w-0 flex-wrap items-center gap-3">
-							<a href={`/profile/${videoQuery.data.uploader.username}`} class="shrink-0">
+							<a href={`/profile/${videoQuery.data.uploader?.username || ''}`} class="shrink-0">
 								<img
 									src={resolveAvatar(
-										videoQuery.data.uploader.avatar,
-										videoQuery.data.uploader.username
+										videoQuery.data.uploader?.avatar,
+										videoQuery.data.uploader?.username || 'user'
 									)}
-									alt={videoQuery.data.uploader.username}
+									alt={videoQuery.data.uploader?.username || 'Creator'}
 									class="h-9 w-9 rounded-full border border-[var(--border)] object-cover"
 								/>
 							</a>
 							<div class="min-w-0 flex-1 sm:flex-initial">
 								<a
-									href={`/profile/${videoQuery.data.uploader.username}`}
+									href={`/profile/${videoQuery.data.uploader?.username || ''}`}
 									class="block truncate text-sm font-semibold text-[var(--text)] hover:text-[var(--accent)]"
 								>
-									{videoQuery.data.uploader.username}
+									{videoQuery.data.uploader?.username || 'Unknown'}
 								</a>
 								<span class="text-xs text-[var(--text-2)] tabular-nums">
 									{formatCount(subscriberCount)} subscribers
@@ -491,7 +530,7 @@
 								onclick={handleLike}
 							>
 								<ThumbsUp class="h-3.5 w-3.5 {videoQuery.data.isLiked ? 'fill-current' : ''}" />
-								<span class="tabular-nums">{formatCount(videoQuery.data.likesCount)}</span>
+								<span class="tabular-nums">{formatCount(videoQuery.data.likesCount || 0)}</span>
 							</Button>
 							<Button variant="outline" size="sm" onclick={handleShare}>
 								{#if copied}
@@ -529,7 +568,7 @@
 					<!-- Description -->
 					<div class="rounded-[6px] bg-[var(--surface)] px-4 py-3 text-sm">
 						<p class="mb-1.5 text-xs font-semibold text-[var(--text)] tabular-nums">
-							{formatCount(videoQuery.data.views)} views · {formatTimeAgo(
+							{formatCount(videoQuery.data.views || 0)} views · {formatTimeAgo(
 								videoQuery.data.createdAt || new Date().toISOString()
 							)}
 						</p>
@@ -539,7 +578,7 @@
 
 						{#if videoQuery.data.tags && videoQuery.data.tags.length > 0}
 							<div class="mt-3 flex flex-wrap gap-2 text-xs">
-								{#each videoQuery.data.tags as tag}
+								{#each videoQuery.data.tags as tag (tag)}
 									<a
 										href={`/search?q=${encodeURIComponent(tag.startsWith('#') ? tag : '#' + tag)}`}
 										class="text-[var(--accent)] hover:underline"

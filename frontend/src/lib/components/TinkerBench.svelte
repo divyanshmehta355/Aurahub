@@ -25,11 +25,17 @@
 		CheckCircle2
 	} from 'lucide-svelte';
 
+	import type { Video } from '#lib/types';
+
+	interface EditableVideo extends Omit<Partial<Video>, 'tags'> {
+		tags?: string[] | string;
+	}
+
 	let {
 		video,
 		open = $bindable(false),
 		onClose
-	} = $props<{ video: any; open: boolean; onClose?: () => void }>();
+	} = $props<{ video: EditableVideo | null; open: boolean; onClose?: () => void }>();
 
 	const queryClient = useQueryClient();
 
@@ -143,7 +149,8 @@
 	const updateMutation = createMutation(
 		() => ({
 			mutationFn: async () => {
-				const videoId = video.id || video.fileId;
+				const videoId = video?.id || video?.fileId;
+				if (!videoId) throw new Error('Missing video ID');
 				// Update metadata
 				const metaReq = fetchApi(`/videos/${videoId}`, {
 					method: 'PUT',
@@ -180,7 +187,7 @@
 					if (onClose) onClose();
 				}, 600);
 			},
-			onError: (err: any) => {
+			onError: (err: Error) => {
 				error = err.message || 'Failed to update video metadata.';
 			}
 		}),
@@ -394,7 +401,7 @@
 				<!-- Suggested Quick Tags -->
 				<div class="flex flex-wrap items-center gap-1 pt-0.5">
 					<span class="text-[10px] font-medium text-muted-foreground">Quick add:</span>
-					{#each suggestedTags as suggestion}
+					{#each suggestedTags as suggestion (suggestion)}
 						{#if !tags.includes(suggestion)}
 							<button
 								type="button"

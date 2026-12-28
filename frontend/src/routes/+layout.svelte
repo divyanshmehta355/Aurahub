@@ -80,7 +80,7 @@
 
 	async function fetchSystemStatus() {
 		try {
-			const res = await fetchApi('/system/status');
+			const res = await fetchApi<SystemStatus>('/system/status');
 			systemStatus = res;
 		} catch {
 			// Ignore background poll errors
@@ -99,7 +99,9 @@
 	onMount(async () => {
 		try {
 			isSidebarCollapsed = localStorage.getItem('aurahub_sidebar_collapsed') === 'true';
-		} catch {}
+		} catch {
+			/* ignore storage errors */
+		}
 
 		if (
 			localStorage.theme === 'dark' ||
@@ -127,7 +129,7 @@
 		statusInterval = setInterval(fetchSystemStatus, 15000);
 
 		try {
-			const data = await fetchApi('/auth/me');
+			const data = await fetchApi<import('#lib/types').User>('/auth/me');
 			userState.setUser(data);
 			if (!data?.showAdultContent && contentModeState.isAdult) {
 				contentModeState.setMode(false);
@@ -193,7 +195,9 @@
 		isSidebarCollapsed = !isSidebarCollapsed;
 		try {
 			localStorage.setItem('aurahub_sidebar_collapsed', String(isSidebarCollapsed));
-		} catch {}
+		} catch {
+			/* ignore storage errors */
+		}
 	}
 
 	async function handleLogout() {
@@ -278,7 +282,6 @@
 							<ArrowLeft class="h-[18px] w-[18px]" />
 						</button>
 						<SearchAutocomplete
-							autofocus={true}
 							placeholder="Search videos and channels"
 							onSearchSubmitted={() => (isMobileSearchOpen = false)}
 							class="flex-1"

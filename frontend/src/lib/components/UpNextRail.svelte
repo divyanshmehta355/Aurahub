@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SvelteSet } from 'svelte/reactivity';
 	import { Play, Loader2, RotateCw } from 'lucide-svelte';
 	import VideoThumbnail from '#lib/components/StampFrame.svelte';
 	import WatchLaterButton from '#lib/components/BookmarkPin.svelte';
@@ -9,6 +10,35 @@
 	import { getContentMode } from '#lib/gatekeeper.svelte';
 	import { createQuery, createInfiniteQuery, useQueryClient } from '@tanstack/svelte-query';
 
+	interface SuggestionVideo {
+		id: string;
+		fileId?: string;
+		title: string;
+		isShort?: boolean;
+		duration?: number;
+		views?: number;
+		thumbnailUrl?: string;
+		category?: string;
+		createdAt?: string;
+		created_at?: string;
+		uploader?: { username?: string; avatar?: string };
+		uploader_username?: string;
+		uploader_avatar?: string;
+	}
+
+	interface SuggestionsPage {
+		videos?: SuggestionVideo[];
+		currentPage: number;
+		totalPages: number;
+	}
+
+	interface PlaylistDetail {
+		title?: string;
+		owner?: { username?: string };
+		videos?: SuggestionVideo[];
+		playlist?: PlaylistDetail;
+	}
+
 	const contentModeState = getContentMode();
 
 	let {
@@ -18,7 +48,7 @@
 	}: {
 		videoId?: string;
 		playlistId?: string | null;
-		streamedSuggestions?: Promise<any> | null;
+		streamedSuggestions?: Promise<SuggestionsPage | null> | null;
 	} = $props();
 
 	const queryClient = useQueryClient();
@@ -39,7 +69,7 @@
 		() => ({
 			queryKey: ['playlist', playlistId],
 			queryFn: async () => {
-				const res = await fetchApi(`/playlists/${playlistId}`);
+				const res = await fetchApi<PlaylistDetail>(`/playlists/${playlistId}`);
 				const p = res.playlist || res;
 				if (res.videos) p.videos = res.videos;
 				return p;
@@ -63,11 +93,11 @@
 					const streamed = await streamedSuggestions;
 					if (streamed) return streamed;
 				}
-				return await fetchApi(
+				return await fetchApi<SuggestionsPage>(
 					`/videos/suggestions?exclude=${videoId}&limit=10&page=${pageParam}&seed=${sidebarSeed}`
 				);
 			},
-			getNextPageParam: (lastPage: any) => {
+			getNextPageParam: (lastPage: SuggestionsPage) => {
 				return lastPage.currentPage < lastPage.totalPages ? lastPage.currentPage + 1 : undefined;
 			},
 			initialPageParam: 1
@@ -119,8 +149,8 @@
 	}
 
 	let suggestionVideos = $derived.by(() => {
-		const seen = new Set<string>();
-		const list: any[] = [];
+		const seen = new SvelteSet<string>();
+		const list: SuggestionVideo[] = [];
 		for (const p of suggestionsQuery.data?.pages || []) {
 			for (const v of p?.videos || []) {
 				if (v.isShort) continue;
@@ -159,12 +189,12 @@
 				</h2>
 				<p class="text-xs text-[var(--text-2)] tabular-nums">
 					{playlistQuery.data.owner?.username || 'Playlist'} · {playlistQuery.data.videos.findIndex(
-						(v: any) => v.fileId === videoId || v.id === videoId
+						(v: SuggestionVideo) => v.fileId === videoId || v.id === videoId
 					) + 1}/{playlistQuery.data.videos.length}
 				</p>
 			</div>
 			<div class="flex-1 divide-y divide-[var(--border)] overflow-y-auto">
-				{#each playlistQuery.data.videos as pv, i}
+				{#each playlistQuery.data.videos as pv, i (pv.id || pv.fileId || i)}
 					{@const active = pv.fileId === videoId || pv.id === videoId}
 					<a
 						href={`/watch/${pv.fileId || pv.id}?list=${playlistId}`}
@@ -215,7 +245,7 @@
 
 	{#if suggestionsQuery.isPending}
 		<div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-			{#each Array(8) as _}
+			{#each { length: 8 }, i (i)}
 				<div class="flex flex-col gap-2">
 					<Skeleton class="aspect-video w-full" />
 					<div class="flex items-start gap-2.5">
@@ -266,8 +296,8 @@
 							</h3>
 							<p class="truncate text-xs text-[var(--text-2)]">{uname}</p>
 							<p class="text-xs text-[var(--text-2)] tabular-nums">
-								{formatViews(nextVideo.views)} views · {formatTimeAgo(
-									nextVideo.createdAt || nextVideo.created_at
+								{formatViews(nextVideo.views || 0)} views · {formatTimeAgo(
+									nextVideo.createdAt || nextVideo.created_at || ''
 								)}
 							</p>
 						</div>

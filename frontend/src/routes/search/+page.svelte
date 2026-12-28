@@ -15,15 +15,37 @@
 
 	let queryStr = $derived(page.url.searchParams.get('q') || '');
 
+	interface SearchVideo {
+		id: string;
+		fileId?: string;
+		title: string;
+		description?: string;
+		isShort?: boolean;
+		duration?: number;
+		views?: number;
+		thumbnailUrl?: string;
+		category?: string;
+		createdAt?: string;
+		created_at?: string;
+		uploader?: { username?: string; avatar?: string };
+		uploader_username?: string;
+		uploader_avatar?: string;
+	}
+
 	const searchQuery = createQuery(
 		() => ({
 			queryKey: ['search', queryStr, contentModeState.isAdult],
 			queryFn: async () => {
-				if (!queryStr) return { videos: [], total: 0 };
-				const res = await fetchApi(`/videos/search?q=${encodeURIComponent(queryStr)}`);
+				if (!queryStr) return { videos: [] as SearchVideo[], total: 0 };
+				const res = await fetchApi<{
+					videos?: SearchVideo[];
+					data?: SearchVideo[];
+					total?: number;
+				}>(`/videos/search?q=${encodeURIComponent(queryStr)}`);
+				const videos = res.videos || res.data || [];
 				return {
-					videos: res.videos || res.data || [],
-					total: res.total || (res.videos || []).length
+					videos,
+					total: res.total || videos.length
 				};
 			}
 		}),
@@ -84,7 +106,7 @@
 
 	{#if searchQuery.isPending && queryStr}
 		<div class="flex flex-col gap-4" aria-busy="true">
-			{#each Array(5) as _}
+			{#each { length: 5 }, i (i)}
 				<div class="flex flex-col gap-3 sm:flex-row">
 					<Skeleton class="aspect-video w-full shrink-0 sm:w-64" />
 					<div class="flex-1 space-y-2 py-0.5">
@@ -118,7 +140,7 @@
 		</div>
 	{:else if searchQuery.data}
 		<div class="flex flex-col gap-4">
-			{#each searchQuery.data.videos.filter((v: any) => !v.isShort) as video (video.id || video.fileId)}
+			{#each searchQuery.data.videos.filter((v) => !v.isShort) as video (video.id || video.fileId)}
 				{@const uname = video.uploader?.username || video.uploader_username || 'Unknown'}
 				<a
 					href={`/watch/${video.fileId || video.id}`}
@@ -142,8 +164,8 @@
 							{video.title}
 						</h2>
 						<p class="text-xs text-[var(--text-2)] tabular-nums">
-							{formatViews(video.views)} views · {formatTimeAgo(
-								video.createdAt || video.created_at
+							{formatViews(video.views || 0)} views · {formatTimeAgo(
+								video.createdAt || video.created_at || ''
 							)}
 						</p>
 						<div class="mt-1 flex items-center gap-2 text-xs text-[var(--text-2)]">

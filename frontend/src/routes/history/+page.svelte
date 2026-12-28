@@ -10,12 +10,35 @@
 
 	const queryClient = useQueryClient();
 
+	interface HistoryVideo {
+		id: string;
+		fileId?: string;
+		title: string;
+		description?: string;
+		views?: number;
+		thumbnailUrl?: string;
+		category?: string;
+		uploader?: { username?: string; avatar?: string };
+		uploader_username?: string;
+		uploader_avatar?: string;
+	}
+
+	interface HistoryEntry extends Partial<HistoryVideo> {
+		video?: HistoryVideo;
+		watchedAt?: string;
+		watched_at?: string;
+	}
+
 	const historyQuery = createQuery(
 		() => ({
 			queryKey: ['history'],
 			queryFn: async () => {
-				const res = await fetchApi('/user/history');
-				return res.history || res.videos || res.items || res || [];
+				const res = await fetchApi<
+					| { history?: HistoryEntry[]; videos?: HistoryEntry[]; items?: HistoryEntry[] }
+					| HistoryEntry[]
+				>('/user/history');
+				if (Array.isArray(res)) return res;
+				return res.history || res.videos || res.items || [];
 			}
 		}),
 		() => queryClient
@@ -98,7 +121,7 @@
 
 	{#if historyQuery.isPending}
 		<div class="flex flex-col gap-4" aria-busy="true">
-			{#each Array(5) as _}
+			{#each { length: 5 }, i (i)}
 				<div class="flex flex-col gap-3 sm:flex-row">
 					<Skeleton class="aspect-video w-full shrink-0 sm:w-60" />
 					<div class="flex-1 space-y-2 py-0.5">
@@ -124,7 +147,7 @@
 		</div>
 	{:else}
 		<div class="flex flex-col gap-4">
-			{#each historyQuery.data as item}
+			{#each historyQuery.data as item, i (item.video?.id || item.video?.fileId || item.id || item.fileId || i)}
 				{@const video = item.video || item}
 				{@const uname = video.uploader?.username || video.uploader_username || 'Unknown'}
 				{@const avatar = resolveAvatar(video.uploader?.avatar || video.uploader_avatar, uname)}
@@ -152,8 +175,8 @@
 							<span class="truncate">{uname}</span>
 						</div>
 						<p class="mt-0.5 text-xs text-[var(--text-2)] tabular-nums">
-							{formatViews(video.views)} views · Watched {formatTimeAgo(
-								item.watchedAt || item.watched_at
+							{formatViews(video.views || 0)} views · Watched {formatTimeAgo(
+								item.watchedAt || item.watched_at || ''
 							)}
 						</p>
 						{#if video.description}
@@ -163,7 +186,7 @@
 							variant="ghost"
 							size="icon-xs"
 							class="absolute top-0 right-0 text-[var(--text-2)] hover:text-[var(--danger)]"
-							onclick={(e: MouseEvent) => handleDelete(e, video.id || video.fileId)}
+							onclick={(e: MouseEvent) => handleDelete(e, video.id || video.fileId || '')}
 							title="Remove from history"
 							aria-label="Remove from history"
 						>

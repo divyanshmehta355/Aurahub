@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 	import type { Snapshot } from './$types';
 	import { getResident } from '#lib/resident.svelte';
 	import { fetchApi } from '#lib/postbox';
@@ -9,8 +10,6 @@
 	const userState = getResident();
 	import { createQuery, createInfiniteQuery, useQueryClient } from '@tanstack/svelte-query';
 	import {
-		Shield,
-		ShieldCheck,
 		ShieldAlert,
 		Users,
 		Film,
@@ -18,23 +17,17 @@
 		RefreshCw,
 		Trash2,
 		Search,
-		Filter,
 		Server,
 		Database,
 		Activity,
 		CheckCircle2,
-		XCircle,
 		AlertTriangle,
 		Crown,
 		ExternalLink,
-		Flame,
-		Radio,
-		Layers,
 		Loader2,
 		Play,
 		Pause,
 		Square,
-		Check,
 		ArrowRight,
 		Zap,
 		Power,
@@ -72,24 +65,112 @@
 	}
 
 	// === Tab 1: Stats Query ===
+	interface AdminStats {
+		users: { total: number; admins?: number; adultEnabled?: number; recentSignups?: number };
+		videos: {
+			total: number;
+			safe: number;
+			adult: number;
+			public?: number;
+			private?: number;
+			unlisted?: number;
+			shorts?: number;
+			views?: number;
+			totalViews?: number;
+		};
+		streamtape: { active?: number; dead?: number; needingRefresh: number; fresh?: number };
+		engagement: { views?: number; likes?: number; comments?: number; subscriptions?: number };
+		playlists?: { total?: number };
+	}
+
+	interface AdminVideo {
+		id: string;
+		fileId?: string;
+		title: string;
+		description?: string;
+		thumbnailUrl?: string;
+		category?: string;
+		visibility?: string;
+		status?: string;
+		streamtapeStatus?: string;
+		isAdult?: boolean;
+		isShort?: boolean;
+		views?: number;
+		likesCount?: number;
+		createdAt?: string;
+		created_at?: string;
+		lastRefreshedAt?: string;
+		uploader?: { username?: string; avatar?: string };
+		uploader_username?: string;
+		tmdbStatus?: string;
+	}
+
+	interface AdminVideosPage {
+		videos?: AdminVideo[];
+		page?: number;
+		total?: number;
+		totalPages?: number;
+	}
+
+	interface AdminUser {
+		id: string;
+		username: string;
+		email?: string;
+		avatar?: string;
+		isAdmin?: boolean;
+		showAdultContent?: boolean;
+		videoCount?: number;
+		subscriberCount?: number;
+		createdAt?: string;
+	}
+
+	interface AdminUsersPage {
+		users?: AdminUser[];
+		page?: number;
+		total?: number;
+		totalPages?: number;
+	}
+
+	interface WipeReport {
+		message?: string;
+		services?: Record<
+			string,
+			{ status: string; partitionsCleared?: number; docsDeleted?: number; error?: string }
+		>;
+	}
+
+	interface RefreshCycleResponse {
+		message?: string;
+		refreshed?: number;
+	}
+
+	interface TmdbBackfillResponse {
+		message?: string;
+		summary?: {
+			videos: { matched: number; notFound: number; failed: number; processed: number };
+			playlists: { matched: number; notFound: number; failed: number; processed: number };
+		};
+	}
+
 	const statsQuery = createQuery(
 		() => ({
 			queryKey: ['admin', 'stats'],
 			queryFn: async () => {
-				return await fetchApi('/admin/stats');
+				return await fetchApi<AdminStats>('/admin/stats');
 			},
 			enabled: !!userState.user?.isAdmin
 		}),
 		() => queryClient
 	);
 
-	function getSafePct(s: any): number {
-		return s?.videos?.total > 0 ? Math.round((s.videos.safe / s.videos.total) * 100) : 100;
+	function getSafePct(s: AdminStats | undefined): number {
+		const total = s?.videos?.total || 0;
+		return total > 0 ? Math.round(((s?.videos?.safe || 0) / total) * 100) : 100;
 	}
-	function getFreshCount(s: any): number {
+	function getFreshCount(s: AdminStats | undefined): number {
 		return Math.max(0, (s?.videos?.total || 0) - (s?.streamtape?.needingRefresh || 0));
 	}
-	function getFreshPct(s: any): number {
+	function getFreshPct(s: AdminStats | undefined): number {
 		const total = s?.videos?.total || 0;
 		return total > 0 ? Math.round((getFreshCount(s) / total) * 100) : 100;
 	}
@@ -125,7 +206,7 @@
 				videoSort
 			],
 			queryFn: async ({ pageParam = 1 }) => {
-				const params = new URLSearchParams({
+				const params = new SvelteURLSearchParams({
 					page: String(pageParam),
 					limit: '20',
 					q: activeVideoSearch,
@@ -135,9 +216,9 @@
 				if (videoStatusFilter !== 'all') params.set('status', videoStatusFilter);
 				if (videoVisibilityFilter !== 'all') params.set('visibility', videoVisibilityFilter);
 
-				return await fetchApi(`/admin/videos?${params.toString()}`);
+				return await fetchApi<AdminVideosPage>(`/admin/videos?${params.toString()}`);
 			},
-			getNextPageParam: (lastPage: any) =>
+			getNextPageParam: (lastPage: AdminVideosPage) =>
 				(lastPage?.page ?? 1) < (lastPage?.totalPages ?? 1) ? (lastPage.page ?? 1) + 1 : undefined,
 			initialPageParam: 1,
 			enabled: !!userState.user?.isAdmin && activeTab === 'videos'
@@ -146,8 +227,8 @@
 	);
 
 	let adminVideos = $derived.by(() => {
-		const seen = new Set<string>();
-		const list: any[] = [];
+		const seen = new SvelteSet<string>();
+		const list: AdminVideo[] = [];
 		for (const p of videosQuery.data?.pages || []) {
 			for (const v of p?.videos || []) {
 				const key = String(v.id || v.fileId);
@@ -159,7 +240,7 @@
 		return list;
 	});
 	let adminVideosTotal = $derived(videosQuery.data?.pages?.[0]?.total ?? adminVideos.length);
-	let tmdbMatchVideo = $state<any>(null);
+	let tmdbMatchVideo = $state<AdminVideo | null>(null);
 
 	// Video moderation action: Toggle isAdult
 	let updatingVideoId = $state<string | null>(null);
@@ -173,8 +254,11 @@
 			showToast(`Video updated to ${!currentAdult ? '18+ Adult' : 'Safe General'} classification.`);
 			queryClient.invalidateQueries({ queryKey: ['admin', 'videos'] });
 			queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
-		} catch (err: any) {
-			showToast(err.message || 'Failed to update video classification', 'error');
+		} catch (err: unknown) {
+			showToast(
+				err instanceof Error ? err.message : 'Failed to update video classification',
+				'error'
+			);
 		} finally {
 			updatingVideoId = null;
 		}
@@ -190,8 +274,8 @@
 			});
 			showToast(`Video visibility changed to ${newVisibility}.`);
 			queryClient.invalidateQueries({ queryKey: ['admin', 'videos'] });
-		} catch (err: any) {
-			showToast(err.message || 'Failed to update visibility', 'error');
+		} catch (err: unknown) {
+			showToast(err instanceof Error ? err.message : 'Failed to update visibility', 'error');
 		} finally {
 			updatingVideoId = null;
 		}
@@ -211,8 +295,8 @@
 			showToast(`Video "${title}" deleted successfully.`);
 			queryClient.invalidateQueries({ queryKey: ['admin', 'videos'] });
 			queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
-		} catch (err: any) {
-			showToast(err.message || 'Failed to delete video', 'error');
+		} catch (err: unknown) {
+			showToast(err instanceof Error ? err.message : 'Failed to delete video', 'error');
 		} finally {
 			deletingVideoId = null;
 		}
@@ -236,14 +320,14 @@
 		() => ({
 			queryKey: ['admin', 'users', activeUserSearch],
 			queryFn: async ({ pageParam = 1 }) => {
-				const params = new URLSearchParams({
+				const params = new SvelteURLSearchParams({
 					page: String(pageParam),
 					limit: '20',
 					q: activeUserSearch
 				});
-				return await fetchApi(`/admin/users?${params.toString()}`);
+				return await fetchApi<AdminUsersPage>(`/admin/users?${params.toString()}`);
 			},
-			getNextPageParam: (lastPage: any) =>
+			getNextPageParam: (lastPage: AdminUsersPage) =>
 				(lastPage?.page ?? 1) < (lastPage?.totalPages ?? 1) ? (lastPage.page ?? 1) + 1 : undefined,
 			initialPageParam: 1,
 			enabled: !!userState.user?.isAdmin && activeTab === 'users'
@@ -252,8 +336,8 @@
 	);
 
 	let adminUsers = $derived.by(() => {
-		const seen = new Set<string>();
-		const list: any[] = [];
+		const seen = new SvelteSet<string>();
+		const list: AdminUser[] = [];
 		for (const p of usersQuery.data?.pages || []) {
 			for (const u of p?.users || []) {
 				const key = String(u.id);
@@ -284,8 +368,8 @@
 			});
 			showToast(`Admin privileges ${!currentAdmin ? 'granted to' : 'revoked from'} ${username}.`);
 			queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
-		} catch (err: any) {
-			showToast(err.message || 'Failed to update user role', 'error');
+		} catch (err: unknown) {
+			showToast(err instanceof Error ? err.message : 'Failed to update user role', 'error');
 		} finally {
 			updatingUserId = null;
 		}
@@ -309,8 +393,8 @@
 			showToast(`User account "${username}" deleted.`);
 			queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
 			queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
-		} catch (err: any) {
-			showToast(err.message || 'Failed to delete user', 'error');
+		} catch (err: unknown) {
+			showToast(err instanceof Error ? err.message : 'Failed to delete user', 'error');
 		} finally {
 			deletingUserId = null;
 		}
@@ -328,7 +412,7 @@
 			`[${new Date().toLocaleTimeString()}] Triggering manual remote upload renewal cycle (Threshold: ${refreshDaysThreshold} days, Batch: ${refreshBatchLimit})...`
 		];
 		try {
-			const res = await fetchApi(
+			const res = await fetchApi<RefreshCycleResponse>(
 				`/admin/actions/refresh-cycle?days=${refreshDaysThreshold}&limit=${refreshBatchLimit}`,
 				{
 					method: 'POST'
@@ -341,12 +425,13 @@
 			];
 			showToast(`Renewal cycle finished: ${res.refreshed} video(s) renewed.`);
 			queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
-		} catch (err: any) {
+		} catch (err: unknown) {
+			const msg = err instanceof Error ? err.message : 'Failed to execute refresh cycle';
 			refreshCycleLogs = [
 				...refreshCycleLogs,
-				`[${new Date().toLocaleTimeString()}] ERROR: ${err.message || 'Failed to execute refresh cycle'}`
+				`[${new Date().toLocaleTimeString()}] ERROR: ${msg}`
 			];
-			showToast(err.message || 'Failed to execute renewal cycle', 'error');
+			showToast(msg, 'error');
 		} finally {
 			isRunningRefreshCycle = false;
 		}
@@ -358,8 +443,8 @@
 		try {
 			await fetchApi('/admin/actions/flush-cache', { method: 'POST' });
 			showToast('Valkey/Redis cache flushed successfully across all API keys.');
-		} catch (err: any) {
-			showToast(err.message || 'Failed to flush cache', 'error');
+		} catch (err: unknown) {
+			showToast(err instanceof Error ? err.message : 'Failed to flush cache', 'error');
 		} finally {
 			isFlushingCache = false;
 		}
@@ -376,7 +461,7 @@
 	const tmdbStatusQuery = createQuery<TmdbStatus>(
 		() => ({
 			queryKey: ['admin', 'tmdb-status'],
-			queryFn: async () => await fetchApi('/admin/tmdb/status'),
+			queryFn: async () => await fetchApi<TmdbStatus>('/admin/tmdb/status'),
 			enabled: !!userState.user?.isAdmin && activeTab === 'operations'
 		}),
 		() => queryClient
@@ -393,7 +478,7 @@
 			`[${new Date().toLocaleTimeString()}] Starting TMDB backfill (limit=${tmdbBackfillLimit}, force=${tmdbBackfillForce})...`
 		];
 		try {
-			const res = await fetchApi(
+			const res = await fetchApi<TmdbBackfillResponse>(
 				`/admin/actions/tmdb-backfill?limit=${tmdbBackfillLimit}&force=${tmdbBackfillForce}`,
 				{ method: 'POST' }
 			);
@@ -407,12 +492,13 @@
 			}
 			showToast(res?.message || 'TMDB backfill finished.');
 			queryClient.invalidateQueries({ queryKey: ['admin', 'tmdb-status'] });
-		} catch (err: any) {
+		} catch (err: unknown) {
+			const msg = err instanceof Error ? err.message : 'TMDB backfill failed';
 			tmdbBackfillLogs = [
 				...tmdbBackfillLogs,
-				`[${new Date().toLocaleTimeString()}] ERROR: ${err.message || 'TMDB backfill failed'}`
+				`[${new Date().toLocaleTimeString()}] ERROR: ${msg}`
 			];
-			showToast(err.message || 'TMDB backfill failed', 'error');
+			showToast(msg, 'error');
 		} finally {
 			isRunningTmdbBackfill = false;
 		}
@@ -448,7 +534,7 @@
 	const foragerQuery = createQuery<ForagerStatus>(
 		() => ({
 			queryKey: ['admin', 'forager'],
-			queryFn: async () => await fetchApi('/admin/forager'),
+			queryFn: async () => await fetchApi<ForagerStatus>('/admin/forager'),
 			enabled: !!userState.user?.isAdmin && activeTab === 'operations',
 			refetchInterval: 5000
 		}),
@@ -459,15 +545,15 @@
 	async function foragerAction(action: 'run' | 'stop' | 'pause', body?: Record<string, unknown>) {
 		isForagerAction = true;
 		try {
-			const res = await fetchApi(`/admin/forager/${action}`, {
+			const res = await fetchApi<{ message?: string }>(`/admin/forager/${action}`, {
 				method: 'POST',
 				...(body ? { body: JSON.stringify(body) } : {})
 			});
 			showToast(res?.message || 'Forager updated.');
 			await queryClient.invalidateQueries({ queryKey: ['admin', 'forager'] });
 			await queryClient.refetchQueries({ queryKey: ['admin', 'forager'] });
-		} catch (err: any) {
-			showToast(err.message || `Failed to ${action} Forager`, 'error');
+		} catch (err: unknown) {
+			showToast(err instanceof Error ? err.message : `Failed to ${action} Forager`, 'error');
 		} finally {
 			isForagerAction = false;
 		}
@@ -495,14 +581,14 @@
 	let wipeConfirmText = $state('');
 	let wipeKeepAdmins = $state(true);
 	let isWipingAll = $state(false);
-	let wipeReport = $state<any>(null);
+	let wipeReport = $state<WipeReport | null>(null);
 
 	async function wipeAllData() {
 		if (wipeConfirmText.trim() !== 'WIPE_ALL_DATA') return;
 		isWipingAll = true;
 		wipeReport = null;
 		try {
-			const res = await fetchApi('/admin/actions/wipe-all', {
+			const res = await fetchApi<WipeReport>('/admin/actions/wipe-all', {
 				method: 'POST',
 				body: JSON.stringify({
 					confirm: 'WIPE_ALL_DATA',
@@ -517,8 +603,8 @@
 				userState.user = null;
 				setTimeout(() => goto('/'), 1200);
 			}
-		} catch (err: any) {
-			showToast(err.message || 'Failed to wipe platform data', 'error');
+		} catch (err: unknown) {
+			showToast(err instanceof Error ? err.message : 'Failed to wipe platform data', 'error');
 		} finally {
 			isWipingAll = false;
 		}
@@ -568,8 +654,13 @@
 		() => ({
 			queryKey: ['admin', 'kill-switches'],
 			queryFn: async () => {
-				const res = await fetchApi('/admin/kill-switches');
-				return res?.switches || res || {};
+				const res = await fetchApi<
+					{ switches?: Record<string, KillSwitch> } | Record<string, KillSwitch>
+				>('/admin/kill-switches');
+				if (res && 'switches' in res && res.switches) {
+					return res.switches as Record<string, KillSwitch>;
+				}
+				return (res as Record<string, KillSwitch>) || {};
 			},
 			enabled: !!userState.user?.isAdmin,
 			refetchInterval: 5000
@@ -594,8 +685,8 @@
 			showToast(`Superpower kill switch "${key}" is now ${newState ? 'ARMED' : 'DISARMED'}.`);
 			await queryClient.invalidateQueries({ queryKey: ['admin', 'kill-switches'] });
 			await queryClient.refetchQueries({ queryKey: ['admin', 'kill-switches'] });
-		} catch (err: any) {
-			showToast(err.message || 'Failed to update kill switch', 'error');
+		} catch (err: unknown) {
+			showToast(err instanceof Error ? err.message : 'Failed to update kill switch', 'error');
 		} finally {
 			togglingKey = null;
 		}
@@ -627,8 +718,8 @@
 			showToast(`All kill switches have been ${activateAll ? 'ARMED' : 'DISARMED'} successfully.`);
 			await queryClient.invalidateQueries({ queryKey: ['admin', 'kill-switches'] });
 			await queryClient.refetchQueries({ queryKey: ['admin', 'kill-switches'] });
-		} catch (err: any) {
-			showToast(err.message || 'Failed bulk kill switch update', 'error');
+		} catch (err: unknown) {
+			showToast(err instanceof Error ? err.message : 'Failed bulk kill switch update', 'error');
 		} finally {
 			isBulkOperating = false;
 		}
@@ -858,11 +949,11 @@
 			>
 				<Server class="h-4 w-4 shrink-0" />
 				<span>Operations & Lifecycle</span>
-				{#if statsQuery.data?.streamtape?.needingRefresh > 0}
+				{#if (statsQuery.data?.streamtape?.needingRefresh ?? 0) > 0}
 					<span
 						class="rounded-[6px] bg-amber-500/20 px-2 py-0.5 text-xs font-semibold text-amber-400"
 					>
-						{statsQuery.data.streamtape.needingRefresh} due
+						{statsQuery.data?.streamtape?.needingRefresh} due
 					</span>
 				{/if}
 			</button>
@@ -902,7 +993,7 @@
 				<!-- KPI Metric Cards Grid -->
 				{#if statsQuery.isPending}
 					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-						{#each Array(4) as _}
+						{#each { length: 4 }, i (i)}
 							<Skeleton class="h-32 rounded-[6px]" />
 						{/each}
 					</div>
@@ -1185,7 +1276,7 @@
 				<div class="overflow-hidden rounded-[6px] border border-border/80 bg-card">
 					{#if videosQuery.isPending}
 						<div class="space-y-3 p-8">
-							{#each Array(5) as _}
+							{#each { length: 5 }, i (i)}
 								<Skeleton class="h-16 w-full rounded-[6px]" />
 							{/each}
 						</div>
@@ -1277,7 +1368,7 @@
 												<button
 													type="button"
 													disabled={updatingVideoId === v.id}
-													onclick={() => toggleVideoAdult(v.id, v.isAdult)}
+													onclick={() => toggleVideoAdult(v.id, !!v.isAdult)}
 													class="inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-[11px] font-semibold transition-all select-none {v.isAdult
 														? 'border border-rose-500/40 bg-rose-500/15 text-rose-500 hover:bg-rose-500/25'
 														: 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25'}"
@@ -1428,7 +1519,7 @@
 				<div class="overflow-hidden rounded-[6px] border border-border/80 bg-card">
 					{#if usersQuery.isPending}
 						<div class="space-y-3 p-8">
-							{#each Array(5) as _}
+							{#each { length: 5 }, i (i)}
 								<Skeleton class="h-14 w-full rounded-[6px]" />
 							{/each}
 						</div>
@@ -1525,7 +1616,7 @@
 														variant="outline"
 														size="sm"
 														disabled={updatingUserId === u.id || u.id === userState.user?.id}
-														onclick={() => toggleUserAdmin(u.id, u.isAdmin, u.username)}
+														onclick={() => toggleUserAdmin(u.id, !!u.isAdmin, u.username)}
 														class="h-7 rounded-[6px] px-2 text-[10px] font-semibold {u.isAdmin
 															? 'text-destructive hover:bg-destructive/10'
 															: 'text-amber-500 hover:bg-amber-500/10'}"
@@ -1667,7 +1758,7 @@
 							{#if refreshCycleLogs.length === 0}
 								<span class="text-zinc-600 italic">No cycle runs recorded in this session.</span>
 							{:else}
-								{#each refreshCycleLogs as logLine}
+								{#each refreshCycleLogs as logLine, i (i)}
 									<p class="leading-relaxed">{logLine}</p>
 								{/each}
 							{/if}
@@ -1874,7 +1965,7 @@
 						<div
 							class="max-h-40 space-y-1 overflow-y-auto rounded-[6px] border border-border bg-black/80 p-3 font-mono text-[11px] text-zinc-300"
 						>
-							{#each tmdbBackfillLogs as logLine}
+							{#each tmdbBackfillLogs as logLine, i (i)}
 								<p class="leading-relaxed">{logLine}</p>
 							{/each}
 						</div>
@@ -2096,7 +2187,7 @@
 
 					{#if wipeReport?.services}
 						<div class="grid grid-cols-2 gap-2 pt-2 sm:grid-cols-4">
-							{#each Object.entries(wipeReport.services) as [name, info]}
+							{#each Object.entries(wipeReport.services) as [name, info] (name)}
 								{@const svc = info as {
 									status: string;
 									partitionsCleared?: number;
@@ -2210,7 +2301,7 @@
 				<!-- Kill Switch Cards Grid -->
 				{#if killSwitchesQuery.isPending}
 					<div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-						{#each Array(4) as _}
+						{#each { length: 4 }, i (i)}
 							<Skeleton class="h-64 rounded-[6px]" />
 						{/each}
 					</div>

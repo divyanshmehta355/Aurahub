@@ -67,14 +67,19 @@
 			return async ({ result, update }) => {
 				try {
 					if (result.type === 'success' && result.data?.success) {
-						const payload = result.data as { token?: string | null; user?: any };
+						const payload = result.data as {
+							token?: string | null;
+							user?: import('#lib/types').User;
+						};
 						if (payload.token) setAuthToken(payload.token);
 						if (payload.user) {
 							userState.setUser(payload.user);
 						} else {
 							try {
-								userState.setUser(await fetchApi('/auth/me'));
-							} catch {}
+								userState.setUser(await fetchApi<import('#lib/types').User>('/auth/me'));
+							} catch {
+								/* ignore auth fetch fallback error */
+							}
 						}
 						queryClient.clear();
 						await goto('/', { invalidateAll: true });

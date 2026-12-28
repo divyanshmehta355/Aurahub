@@ -33,11 +33,30 @@
 		}
 	};
 
+	interface ShortVideo {
+		id: string;
+		fileId?: string;
+		title: string;
+		description?: string;
+		streamtapeUrl?: string;
+		likes?: number;
+		likesCount?: number;
+		commentCount?: number;
+		uploader?: { username?: string; avatar?: string };
+	}
+
+	interface ShortsPage {
+		videos?: ShortVideo[];
+		data?: ShortVideo[];
+		currentPage?: number;
+		totalPages?: number;
+	}
+
 	const shortsQuery = createInfiniteQuery(
 		() => ({
 			queryKey: ['shorts', contentModeState.isAdult],
 			queryFn: async ({ pageParam = 1 }) => {
-				const res = await fetchApi(`/videos?type=short&limit=10&page=${pageParam}`);
+				const res = await fetchApi<ShortsPage>(`/videos?type=short&limit=10&page=${pageParam}`);
 				return {
 					videos: res.videos || res.data || [],
 					currentPage: res.currentPage || pageParam,

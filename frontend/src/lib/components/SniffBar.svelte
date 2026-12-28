@@ -21,12 +21,10 @@
 	}
 
 	let {
-		autofocus = false,
 		placeholder = 'Search videos...',
 		class: className = '',
 		onSearchSubmitted
 	}: {
-		autofocus?: boolean;
 		placeholder?: string;
 		class?: string;
 		onSearchSubmitted?: () => void;
@@ -34,7 +32,6 @@
 
 	let query = $state('');
 	let isOpen = $state(false);
-	let isLoading = $state(false);
 	let videos = $state<AutocompleteVideo[]>([]);
 	let users = $state<AutocompleteUser[]>([]);
 	let selectedIndex = $state(-1);
@@ -57,17 +54,16 @@
 			return;
 		}
 
-		isLoading = true;
 		debounceTimer = setTimeout(async () => {
 			try {
-				const res = await fetchApi(`/search/autocomplete?q=${encodeURIComponent(query.trim())}`);
+				const res = await fetchApi<{ videos?: AutocompleteVideo[]; users?: AutocompleteUser[] }>(
+					`/search/autocomplete?q=${encodeURIComponent(query.trim())}`
+				);
 				videos = res.videos || [];
 				users = res.users || [];
 				isOpen = videos.length > 0 || users.length > 0;
 			} catch (err) {
 				console.error('Autocomplete fetch error:', err);
-			} finally {
-				isLoading = false;
 			}
 		}, 150);
 	}
@@ -183,7 +179,7 @@
 						<Film class="h-3.5 w-3.5" />
 						<span>Videos</span>
 					</div>
-					{#each videos as video, idx}
+					{#each videos as video, idx (video.fileId || video.id)}
 						<button
 							type="button"
 							class="flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-[var(--surface)] {selectedIndex ===
@@ -218,7 +214,7 @@
 						<UserIcon class="h-3.5 w-3.5" />
 						<span>Channels</span>
 					</div>
-					{#each users as user, idx}
+					{#each users as user, idx (user.id || user.username)}
 						{@const userIdx = videos.length + idx}
 						<button
 							type="button"

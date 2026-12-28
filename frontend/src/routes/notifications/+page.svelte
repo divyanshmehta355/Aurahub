@@ -11,6 +11,22 @@
 
 	const queryClient = useQueryClient();
 
+	interface NotificationItem {
+		id: string;
+		type?: string;
+		isRead?: boolean;
+		videoId?: string;
+		createdAt?: string;
+		sender?: { username?: string; avatar?: string };
+		video?: { title?: string; thumbnailUrl?: string };
+		comment?: { text?: string };
+	}
+
+	interface NotificationsResponse {
+		notifications: NotificationItem[];
+		unreadCount: number;
+	}
+
 	let activeFilter = $state<'all' | 'unread'>('all');
 
 	const notificationsQuery = createQuery(
@@ -21,7 +37,7 @@
 					goto('/login');
 					return { notifications: [], unreadCount: 0 };
 				}
-				const res = await fetchApi('/notifications?limit=50').catch(() => ({
+				const res = await fetchApi<NotificationsResponse>('/notifications?limit=50').catch(() => ({
 					notifications: [],
 					unreadCount: 0
 				}));
@@ -66,7 +82,7 @@
 		() => queryClient
 	);
 
-	function handleNotificationClick(n: any) {
+	function handleNotificationClick(n: NotificationItem) {
 		if (!n.isRead) markSingleReadMutation.mutate(n.id);
 		if (n.videoId) goto(`/watch/${n.videoId}`);
 	}
@@ -97,7 +113,7 @@
 	const notifications = $derived(notificationsQuery.data?.notifications || []);
 	const unreadCount = $derived(notificationsQuery.data?.unreadCount || 0);
 	const filteredNotifications = $derived(
-		activeFilter === 'unread' ? notifications.filter((n: any) => !n.isRead) : notifications
+		activeFilter === 'unread' ? notifications.filter((n) => !n.isRead) : notifications
 	);
 </script>
 
@@ -219,7 +235,7 @@
 							<p class="mt-1 line-clamp-2 text-xs text-[var(--text-2)]">"{n.comment.text}"</p>
 						{/if}
 						<div class="mt-1 flex items-center gap-2 text-xs text-[var(--text-2)] tabular-nums">
-							<span>{formatTimeAgo(n.createdAt)}</span>
+							<span>{formatTimeAgo(n.createdAt || '')}</span>
 							{#if !n.isRead}
 								<span class="inline-flex items-center gap-1 font-medium text-[var(--accent)]">
 									<span class="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"></span>

@@ -12,11 +12,23 @@
 	let isCreating = $state(false);
 	let newPlaylistName = $state('');
 
+	interface PlaylistSummary {
+		id: string;
+		title: string;
+		thumbnail?: string;
+		firstVideoId?: string;
+		videoCount?: number;
+		videos?: unknown[];
+		visibility?: string;
+	}
+
 	const playlistsQuery = createQuery(
 		() => ({
 			queryKey: ['playlists'],
 			queryFn: async () => {
-				const res = await fetchApi('/playlists');
+				const res = await fetchApi<{ playlists?: PlaylistSummary[]; data?: PlaylistSummary[] }>(
+					'/playlists'
+				);
 				return res.playlists || res.data || [];
 			}
 		}),
@@ -116,7 +128,7 @@
 			class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
 			aria-busy="true"
 		>
-			{#each Array(4) as _}
+			{#each { length: 4 }, i (i)}
 				<div class="flex flex-col gap-2">
 					<Skeleton class="aspect-video w-full" />
 					<Skeleton class="h-3.5 w-3/4" />

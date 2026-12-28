@@ -13,20 +13,59 @@
 		ThumbsUp,
 		MessageSquare,
 		Video,
-		ArrowUpRight,
-		Play,
 		RefreshCw,
 		Calendar,
 		Sparkles,
 		Award,
 		Layers,
-		Clock,
-		Flame,
 		PieChart,
 		ChevronRight,
-		ExternalLink,
 		PlusCircle
 	} from 'lucide-svelte';
+
+	interface AnalyticsTimePoint {
+		date: string;
+		viewInteractions?: number;
+		likeInteractions?: number;
+	}
+
+	interface AnalyticsVideo {
+		id: string;
+		fileId?: string;
+		title: string;
+		thumbnailUrl?: string;
+		category?: string;
+		duration?: number;
+		views: number;
+		likesCount?: number;
+		commentCount?: number;
+		createdAt?: string;
+	}
+
+	interface AnalyticsCategory {
+		category: string;
+		videos: number;
+		views: number;
+	}
+
+	interface AnalyticsResponse {
+		lifetimeStats?: {
+			views?: number;
+			subscribers?: number;
+			videos?: number;
+			likes?: number;
+			comments?: number;
+			avgViewsPerVideo?: number;
+			overallEngagementRate?: number;
+		};
+		periodActivity?: {
+			viewInteractions?: number;
+			likeInteractions?: number;
+		};
+		timeSeries?: AnalyticsTimePoint[];
+		topVideos?: AnalyticsVideo[];
+		categories?: AnalyticsCategory[];
+	}
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { Button } from '#lib/components/ui/button';
 	import { Skeleton } from '#lib/components/ui/skeleton';
@@ -48,7 +87,7 @@
 					goto('/login');
 					return null;
 				}
-				return await fetchApi(`/creator/analytics?days=${selectedDays}`);
+				return await fetchApi<AnalyticsResponse>(`/creator/analytics?days=${selectedDays}`);
 			},
 			enabled: !!userState.user
 		}),
@@ -107,7 +146,7 @@
 	let chartPoints = $derived.by(() => {
 		if (timeSeriesData.length === 0) return [];
 		const n = timeSeriesData.length;
-		return timeSeriesData.map((pt: any, i: number) => {
+		return timeSeriesData.map((pt: AnalyticsTimePoint, i: number) => {
 			const x = padLeft + (i / Math.max(1, n - 1)) * usableWidth;
 			const val =
 				activeChartMetric === 'views'
@@ -227,7 +266,7 @@
 		<div class="flex flex-wrap items-center gap-3">
 			<!-- Time Range Pills -->
 			<div class="flex items-center rounded-[6px] border border-border/80 bg-muted/40 p-1">
-				{#each [7, 30, 90] as days}
+				{#each [7, 30, 90] as days (days)}
 					<button
 						type="button"
 						onclick={() => (selectedDays = days as 7 | 30 | 90)}
@@ -268,7 +307,7 @@
 	{#if analyticsQuery.isPending}
 		<!-- Loading Skeletons -->
 		<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-			{#each Array(4) as _}
+			{#each { length: 4 }, i (i)}
 				<Skeleton class="h-36 rounded-[6px]" />
 			{/each}
 		</div>
@@ -386,7 +425,9 @@
 							+{formatNumber(period.likeInteractions)} in {selectedDays}d
 						</span>
 						<span class="font-medium">
-							{stats.views > 0 ? ((stats.likes / stats.views) * 100).toFixed(1) : '0'}% ratio
+							{(stats.views || 0) > 0
+								? (((stats.likes || 0) / (stats.views || 1)) * 100).toFixed(1)
+								: '0'}% ratio
 						</span>
 					</div>
 				</div>
@@ -505,7 +546,7 @@
 							</defs>
 
 							<!-- Background Horizontal Guide Lines -->
-							{#each [0, 0.25, 0.5, 0.75, 1] as fraction}
+							{#each [0, 0.25, 0.5, 0.75, 1] as fraction (fraction)}
 								{@const yPos = padTop + usableHeight * (1 - fraction)}
 								{@const guideVal = Math.round(maxChartVal * fraction)}
 								<line
@@ -556,7 +597,7 @@
 							{/if}
 
 							<!-- Bottom X-axis Dates -->
-							{#each chartPoints as pt, i}
+							{#each chartPoints as pt, i (pt.raw.date || i)}
 								{#if i % Math.max(1, Math.floor(chartPoints.length / 7)) === 0 || i === chartPoints.length - 1}
 									<text
 										x={pt.x}
@@ -709,7 +750,7 @@
 									</tr>
 								</thead>
 								<tbody class="divide-y divide-border/40">
-									{#each data.topVideos as video, index}
+									{#each data.topVideos as video, index (video.id || video.fileId || index)}
 										{@const viewsPct =
 											totalLifetimeViews > 0
 												? Math.round((video.views / totalLifetimeViews) * 100)
@@ -838,7 +879,7 @@
 							</div>
 						{:else}
 							<div class="space-y-4">
-								{#each data.categories as cat, idx}
+								{#each data.categories as cat, idx (cat.category || idx)}
 									{@const color = categoryColors[idx % categoryColors.length]}
 									{@const catPct =
 										totalLifetimeViews > 0 ? Math.round((cat.views / totalLifetimeViews) * 100) : 0}

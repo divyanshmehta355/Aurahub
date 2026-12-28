@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import type { Snapshot } from './$types';
+	import type { Video } from '#lib/types';
 	import { page } from '$app/state';
 	import { goto, pushState } from '$app/navigation';
 	import { fetchApi } from '#lib/postbox';
@@ -18,7 +20,20 @@
 	const queryClient = useQueryClient();
 	const pageSize = 20;
 
-	let selectedVideos: Set<string> = $state(new Set());
+	interface DashboardVideo extends Video {
+		duration?: number;
+		created_at?: string;
+	}
+
+	interface DashboardPage {
+		videos: DashboardVideo[];
+		page: number;
+		total: number;
+		totalPages: number;
+		hasMore: boolean;
+	}
+
+	const selectedVideos = new SvelteSet<string>();
 
 	export const snapshot: Snapshot<{ scrollY: number }> = {
 		capture: () => ({
@@ -43,7 +58,7 @@
 					goto('/login');
 					return { videos: [], page: 1, total: 0, totalPages: 1, hasMore: false };
 				}
-				const dashRes = await fetchApi(
+				const dashRes = await fetchApi<Partial<DashboardPage>>(
 					`/creator/dashboard?limit=${pageSize}&page=${pageParam}`
 				).catch(() => ({ videos: [], page: pageParam, total: 0, totalPages: 1, hasMore: false }));
 				return {
@@ -54,7 +69,7 @@
 					hasMore: dashRes?.hasMore ?? (dashRes?.page ?? pageParam) < (dashRes?.totalPages || 1)
 				};
 			},
-			getNextPageParam: (lastPage: any) =>
+			getNextPageParam: (lastPage: DashboardPage) =>
 				lastPage.hasMore || lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined,
 			initialPageParam: 1
 		}),
@@ -62,8 +77,8 @@
 	);
 
 	let dashboardVideos = $derived.by(() => {
-		const seen = new Set<string>();
-		const list: any[] = [];
+		const seen = new SvelteSet<string>();
+		const list: DashboardVideo[] = [];
 		for (const p of dashboardQuery.data?.pages || []) {
 			for (const v of p?.videos || []) {
 				const key = String(v.id || v.fileId);
@@ -77,7 +92,7 @@
 	let totalVideos = $derived(dashboardQuery.data?.pages?.[0]?.total ?? dashboardVideos.length);
 	let editingVideo = $derived(
 		page.state.editingVideoId
-			? (dashboardVideos.find((v: any) => v.id === page.state.editingVideoId) ?? null)
+			? (dashboardVideos.find((v) => v.id === page.state.editingVideoId) ?? null)
 			: null
 	);
 	let editModalOpen = $derived(!!editingVideo);
@@ -91,7 +106,7 @@
 				});
 			},
 			onSuccess: () => {
-				selectedVideos = new Set();
+				selectedVideos.clear();
 				queryClient.invalidateQueries({ queryKey: ['dashboard'] });
 			}
 		}),
@@ -107,7 +122,7 @@
 				});
 			},
 			onSuccess: () => {
-				selectedVideos = new Set();
+				selectedVideos.clear();
 				queryClient.invalidateQueries({ queryKey: ['dashboard'] });
 			}
 		}),
@@ -123,7 +138,7 @@
 				});
 			},
 			onSuccess: () => {
-				selectedVideos = new Set();
+				selectedVideos.clear();
 				queryClient.invalidateQueries({ queryKey: ['dashboard'] });
 			}
 		}),
@@ -131,24 +146,25 @@
 	);
 
 	function toggleSelection(id: string) {
-		const newSet = new Set(selectedVideos);
-		if (newSet.has(id)) {
-			newSet.delete(id);
+		if (selectedVideos.has(id)) {
+			selectedVideos.delete(id);
 		} else {
-			newSet.add(id);
+			selectedVideos.add(id);
 		}
-		selectedVideos = newSet;
 	}
 
 	function toggleAll() {
 		if (selectedVideos.size === dashboardVideos.length) {
-			selectedVideos = new Set();
+			selectedVideos.clear();
 		} else {
-			selectedVideos = new Set(dashboardVideos.map((v: any) => v.id));
+			selectedVideos.clear();
+			for (const v of dashboardVideos) {
+				selectedVideos.add(v.id);
+			}
 		}
 	}
 
-	function openEditModal(video: any) {
+	function openEditModal(video: DashboardVideo) {
 		if (!video?.id) return;
 		pushState('', { ...page.state, editingVideoId: video.id });
 	}
@@ -208,7 +224,7 @@
 	<div class="min-h-[360px]">
 		{#if dashboardQuery.isPending}
 			<div class="space-y-2" aria-busy="true">
-				{#each Array(6) as _}
+				{#each { length: 6 }, i (i)}
 					<Skeleton class="h-14 w-full" />
 				{/each}
 			</div>
