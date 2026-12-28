@@ -1,46 +1,50 @@
-//! Vault — PostgreSQL connection pool and schema keeper.
+//! Vault — PostgreSQL connection pool and versioned migration runner.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use redis::AsyncCommands;
 use redis::aio::ConnectionManager;
+use sha2::{Digest, Sha256};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{Connection, Executor, PgConnection, PgPool};
 use tracing::info;
 use uuid::Uuid;
 
-const SCHEMA_SQL: &str = include_str!("../schema.sql");
+struct Migration {
+    version: &'static str,
+    sql: &'static str,
+}
 
-/// Versioned performance indexes & redundant-index cleanups run outside transactions (`CONCURRENTLY`).
-const PERF_INDEX_STATEMENTS: &[&str] = &[
-    // Reverse & partial FK / lookup indexes
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_subscriptions_subscribed_to_id ON subscriptions(subscribed_to_id)",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_user_activities_video_likes ON user_activities(video_id) WHERE interaction_type = 'like'",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_playlist_videos_video_id ON playlist_videos(video_id)",
-    // Notifications composite & FK indexes
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_recipient_created ON notifications(recipient_id, created_at DESC)",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_recipient_unread ON notifications(recipient_id) WHERE is_read = false",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_sender_id ON notifications(sender_id)",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_video_id ON notifications(video_id)",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_comment_id ON notifications(comment_id)",
-    // Scoped chronological indexes matching WHERE user_id = $1 ORDER BY ... DESC
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_watch_history_user_updated ON watch_history(user_id, updated_at DESC)",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_watch_later_user_created ON watch_later(user_id, created_at DESC)",
-    // Comments composite & author FK index
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_comments_video_top_created ON comments(video_id, created_at DESC) WHERE parent_comment_id IS NULL",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_comments_author_id ON comments(author_id)",
-    // Video feed, creator studio, and Forager normalized-title lookup
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_videos_public_feed ON videos(is_adult, is_short, created_at DESC) WHERE visibility = 'public'",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_videos_uploader_created ON videos(uploader_id, created_at DESC)",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_videos_norm_title ON videos(LOWER(TRIM(title)))",
-    // Username trigram search for autocomplete
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_users_username_trgm ON users USING GIN (username gin_trgm_ops)",
-    // Drop unused / superseded single-column indexes
-    "DROP INDEX CONCURRENTLY IF EXISTS idx_videos_description_trgm",
-    "DROP INDEX CONCURRENTLY IF EXISTS idx_watch_history_updated_at",
-    "DROP INDEX CONCURRENTLY IF EXISTS idx_watch_later_created_at",
-    "DROP INDEX CONCURRENTLY IF EXISTS idx_videos_visibility",
+/// Ordered list of embedded SQL migrations.
+/// Prefix a file with `-- no-transaction` for statements like `CREATE INDEX CONCURRENTLY`.
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: "001_initial_schema",
+        sql: include_str!("../migrations/001_initial_schema.sql"),
+    },
+    Migration {
+        version: "002_perf_indexes",
+        sql: include_str!("../migrations/002_perf_indexes.sql"),
+    },
+    Migration {
+        version: "003_watch_progress",
+        sql: include_str!("../migrations/003_watch_progress.sql"),
+    },
 ];
+
+fn is_transactional(sql: &str) -> bool {
+    !sql.lines()
+        .take(5)
+        .any(|line| line.trim().eq_ignore_ascii_case("-- no-transaction"))
+}
+
+fn migration_checksum(sql: &str) -> String {
+    // Normalize CRLF -> LF so checksums match across Windows and Linux Docker builds.
+    let normalized = sql.replace("\r\n", "\n");
+    let digest = Sha256::digest(normalized.as_bytes());
+    hex::encode(digest)
+}
 
 pub async fn connect_postgres(database_url: &str) -> Result<PgPool, sqlx::Error> {
     let connect_opts: PgConnectOptions = database_url.parse()?;
@@ -68,65 +72,94 @@ pub async fn connect_postgres(database_url: &str) -> Result<PgPool, sqlx::Error>
     Ok(pool)
 }
 
-/// Runs versioned migrations once on a dedicated connection (without the pool's 5s statement timeout)
-/// so `ALTER TABLE` never runs on every boot and `CREATE INDEX CONCURRENTLY` does not block writes.
+/// Runs versioned migrations from `backend/migrations/*.sql` once on a dedicated connection
+/// (without the pool's 5s statement timeout). Normal migrations run inside a transaction;
+/// files marked `-- no-transaction` (e.g. `CONCURRENTLY`) run statement-by-statement.
 pub async fn ensure_schema(database_url: &str) -> Result<(), sqlx::Error> {
     info!("[Database] Verifying database schema and migrations...");
-    // Run a direct connection check first so DNS/TLS/auth errors surface immediately
-    // and migrations run outside the pooled 5s statement_timeout.
     let mut conn = PgConnection::connect(database_url).await?;
 
     let result: Result<(), sqlx::Error> = async {
         sqlx::query(
             "CREATE TABLE IF NOT EXISTS schema_migrations (
                 version TEXT PRIMARY KEY,
+                checksum TEXT,
                 applied_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
             )",
         )
         .execute(&mut conn)
         .await?;
-
-        if !is_migration_applied(&mut conn, "001_initial_schema").await? {
-            info!("[Database] Applying migration 001_initial_schema...");
-            for stmt in split_sql_statements(SCHEMA_SQL) {
-                sqlx::query(&stmt).execute(&mut conn).await?;
-            }
-            sqlx::query(
-                "INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING",
-            )
-            .bind("001_initial_schema")
+        sqlx::query("ALTER TABLE schema_migrations ADD COLUMN IF NOT EXISTS checksum TEXT")
             .execute(&mut conn)
             .await?;
-        }
 
-        if !is_migration_applied(&mut conn, "002_perf_indexes").await? {
-            info!("[Database] Applying migration 002_perf_indexes (CONCURRENTLY)...");
-            for stmt in PERF_INDEX_STATEMENTS {
-                sqlx::query(stmt).execute(&mut conn).await?;
-            }
-            sqlx::query(
-                "INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING",
-            )
-            .bind("002_perf_indexes")
-            .execute(&mut conn)
-            .await?;
-        }
+        let rows: Vec<(String, Option<String>)> =
+            sqlx::query_as("SELECT version, checksum FROM schema_migrations")
+                .fetch_all(&mut conn)
+                .await?;
+        let applied: HashMap<String, Option<String>> = rows.into_iter().collect();
 
-        if !is_migration_applied(&mut conn, "003_watch_progress").await? {
-            info!("[Database] Applying migration 003_watch_progress...");
-            for stmt in [
-                "ALTER TABLE watch_history ADD COLUMN IF NOT EXISTS position_seconds DOUBLE PRECISION NOT NULL DEFAULT 0",
-                "ALTER TABLE watch_history ADD COLUMN IF NOT EXISTS duration_seconds DOUBLE PRECISION NOT NULL DEFAULT 0",
-                "ALTER TABLE watch_history ADD COLUMN IF NOT EXISTS completed BOOLEAN NOT NULL DEFAULT FALSE",
-            ] {
-                sqlx::query(stmt).execute(&mut conn).await?;
+        for migration in MIGRATIONS {
+            let checksum = migration_checksum(migration.sql);
+            if let Some(existing) = applied.get(migration.version) {
+                match existing {
+                    Some(stored) if stored != &checksum => {
+                        return Err(sqlx::Error::Protocol(format!(
+                            "Migration {} checksum mismatch: expected {stored}, found {checksum}. \
+                             Do not modify already-applied migrations; add a new migration file instead.",
+                            migration.version
+                        )));
+                    }
+                    None => {
+                        sqlx::query(
+                            "UPDATE schema_migrations SET checksum = $1 WHERE version = $2",
+                        )
+                        .bind(&checksum)
+                        .bind(migration.version)
+                        .execute(&mut conn)
+                        .await?;
+                    }
+                    _ => {}
+                }
+                continue;
             }
-            sqlx::query(
-                "INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING",
-            )
-            .bind("003_watch_progress")
-            .execute(&mut conn)
-            .await?;
+
+            let stmts = split_sql_statements(migration.sql);
+            if is_transactional(migration.sql) {
+                info!(
+                    "[Database] Applying migration {} (transactional, {} statements)...",
+                    migration.version,
+                    stmts.len()
+                );
+                let mut tx = conn.begin().await?;
+                for stmt in &stmts {
+                    sqlx::query(stmt).execute(&mut *tx).await?;
+                }
+                sqlx::query(
+                    "INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2)",
+                )
+                .bind(migration.version)
+                .bind(&checksum)
+                .execute(&mut *tx)
+                .await?;
+                tx.commit().await?;
+            } else {
+                info!(
+                    "[Database] Applying migration {} (no-transaction, {} statements)...",
+                    migration.version,
+                    stmts.len()
+                );
+                for stmt in &stmts {
+                    sqlx::query(stmt).execute(&mut conn).await?;
+                }
+                sqlx::query(
+                    "INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2)",
+                )
+                .bind(migration.version)
+                .bind(&checksum)
+                .execute(&mut conn)
+                .await?;
+            }
         }
 
         Ok(())
@@ -137,15 +170,6 @@ pub async fn ensure_schema(database_url: &str) -> Result<(), sqlx::Error> {
     result?;
     info!("[Database] Database schema verified successfully.");
     Ok(())
-}
-
-async fn is_migration_applied(conn: &mut PgConnection, version: &str) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = $1)",
-    )
-    .bind(version)
-    .fetch_one(conn)
-    .await
 }
 
 /// Splits raw SQL into executable statements while preserving DO $$ ... $$ blocks.
@@ -254,5 +278,31 @@ CREATE TABLE IF NOT EXISTS bar (id INT);
         assert!(stmts[0].starts_with("DO $$"));
         assert!(stmts[0].ends_with("END $$"));
         assert!(stmts[1].starts_with("CREATE TABLE"));
+    }
+
+    #[test]
+    fn migrations_are_ordered_unique_and_properly_flagged() {
+        let mut prev = "";
+        for m in MIGRATIONS {
+            assert!(
+                m.version > prev,
+                "migrations must be strictly sorted: {} <= {}",
+                m.version,
+                prev
+            );
+            prev = m.version;
+            assert!(!split_sql_statements(m.sql).is_empty());
+        }
+        assert!(is_transactional(MIGRATIONS[0].sql));
+        assert!(!is_transactional(MIGRATIONS[1].sql));
+        assert!(is_transactional(MIGRATIONS[2].sql));
+    }
+
+    #[test]
+    fn checksum_ignores_crlf_differences() {
+        assert_eq!(
+            migration_checksum("SELECT 1;\r\nSELECT 2;\r\n"),
+            migration_checksum("SELECT 1;\nSELECT 2;\n")
+        );
     }
 }

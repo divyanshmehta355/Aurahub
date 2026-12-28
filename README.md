@@ -105,7 +105,7 @@ cd backend
 cp .env.example .env   # fill in your credentials
 cargo run
 ```
-On startup the backend connects to PostgreSQL, runs `backend/schema.sql` idempotently (including backward-compatible `ALTER TABLE` migrations like `videos.source`), connects to Valkey, checks/creates the OpenSearch index if configured, and starts Kafka workers + Forager if configured.
+On startup the backend connects to PostgreSQL, applies embedded versioned migrations from `backend/migrations/*.sql` (tracked with SHA-256 checksums in `schema_migrations`, with `-- no-transaction` support for `CONCURRENTLY` index changes), connects to Valkey, checks/creates the OpenSearch index if configured, and starts Kafka workers + Forager if configured.
 
 Health endpoint: `GET http://localhost:8080/api/health`
 
@@ -175,7 +175,7 @@ Aurahub/
 │   ├── Dockerfile                  # rust:1.100-slim-bookworm + debian:bookworm-slim
 │   ├── .dockerignore
 │   ├── .env.example
-│   ├── schema.sql                  # Idempotent PostgreSQL schema & migrations
+│   ├── migrations/                 # Versioned PostgreSQL SQL migrations (001, 002, 003, ...)
 │   └── src/
 │       ├── main.rs                 # Entrypoint, TLS provider, graceful shutdown
 │       ├── pantry.rs               # Environment configuration

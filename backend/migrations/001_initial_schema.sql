@@ -112,7 +112,6 @@ CREATE TABLE IF NOT EXISTS watch_later (
     PRIMARY KEY (user_id, video_id)
 );
 
--- Performance Improvements
 -- Enable pg_trgm for fast text search on ILIKE queries
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
@@ -192,9 +191,3 @@ ALTER TABLE playlists ADD COLUMN IF NOT EXISTS tmdb_media_type VARCHAR(16);
 ALTER TABLE playlists ADD COLUMN IF NOT EXISTS tmdb_status VARCHAR(16) NOT NULL DEFAULT 'pending';
 ALTER TABLE playlists ADD COLUMN IF NOT EXISTS tmdb_checked_at TIMESTAMP WITH TIME ZONE;
 CREATE INDEX IF NOT EXISTS idx_playlists_tmdb_status ON playlists(tmdb_status);
-
--- Cross-device watch progress on watch_history
-ALTER TABLE watch_history ADD COLUMN IF NOT EXISTS position_seconds DOUBLE PRECISION NOT NULL DEFAULT 0;
-ALTER TABLE watch_history ADD COLUMN IF NOT EXISTS duration_seconds DOUBLE PRECISION NOT NULL DEFAULT 0;
-ALTER TABLE watch_history ADD COLUMN IF NOT EXISTS completed BOOLEAN NOT NULL DEFAULT FALSE;
-
