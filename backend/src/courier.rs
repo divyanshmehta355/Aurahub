@@ -6,8 +6,8 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use krafka::Kafka;
 use krafka::admin::{
-    DeleteRecordsOptions, DescribeTopicsOptions, ListOffsetsOptions, ListTopicsOptions,
-    OffsetSpec, TopicPartition,
+    DeleteRecordsOptions, DescribeTopicsOptions, ListOffsetsOptions, ListTopicsOptions, OffsetSpec,
+    TopicPartition,
 };
 use krafka::auth::{AuthConfig, TlsConfig};
 use krafka::producer::{Producer, Record};
@@ -39,7 +39,11 @@ pub struct BatchUploadJobEvent {
     pub job_id: String,
     #[serde(rename = "userId")]
     pub user_id: String,
-    #[serde(rename = "playlistId", default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        rename = "playlistId",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
     pub playlist_id: String,
     pub title: String,
     #[serde(rename = "videoUrl")]
@@ -126,17 +130,18 @@ impl Courier {
         })
     }
 
-    pub async fn publish<T: Serialize>(&self, topic: &str, key: &str, payload: &T) -> Result<(), String> {
+    pub async fn publish<T: Serialize>(
+        &self,
+        topic: &str,
+        key: &str,
+        payload: &T,
+    ) -> Result<(), String> {
         let data = serde_json::to_vec(payload).map_err(|e| e.to_string())?;
         let record = Record::new(topic, data).key(key.as_bytes().to_vec());
-        self.producer
-            .send(record)
-            .await
-            .map(|_| ())
-            .map_err(|e| {
-                warn!("[Kafka] Failed to publish to {topic}: {e}");
-                e.to_string()
-            })
+        self.producer.send(record).await.map(|_| ()).map_err(|e| {
+            warn!("[Kafka] Failed to publish to {topic}: {e}");
+            e.to_string()
+        })
     }
 
     /// Deletes records up to the latest offset on every non-internal topic, keeping topics intact.
@@ -172,14 +177,20 @@ impl Courier {
 
         let earliest = admin
             .list_offsets(
-                partitions.iter().cloned().map(|tp| (tp, OffsetSpec::Earliest)),
+                partitions
+                    .iter()
+                    .cloned()
+                    .map(|tp| (tp, OffsetSpec::Earliest)),
                 ListOffsetsOptions::default(),
             )
             .await
             .map_err(|e| e.to_string())?;
         let latest = admin
             .list_offsets(
-                partitions.iter().cloned().map(|tp| (tp, OffsetSpec::Latest)),
+                partitions
+                    .iter()
+                    .cloned()
+                    .map(|tp| (tp, OffsetSpec::Latest)),
                 ListOffsetsOptions::default(),
             )
             .await

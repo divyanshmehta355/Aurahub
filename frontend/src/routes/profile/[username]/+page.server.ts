@@ -31,7 +31,9 @@ export const load: PageServerLoad = async ({ params, locals, cookies, fetch, set
 
 	setHeaders({
 		'Cache-Control':
-			locals.user || jwtCookie ? 'private, no-store' : 'public, s-maxage=30, stale-while-revalidate=60'
+			locals.user || jwtCookie
+				? 'private, no-store'
+				: 'public, s-maxage=30, stale-while-revalidate=60'
 	});
 
 	return { profile };

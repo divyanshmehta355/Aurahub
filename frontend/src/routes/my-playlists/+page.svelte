@@ -92,10 +92,19 @@
 				class="flex-1"
 			/>
 			<div class="flex justify-end gap-2">
-				<Button variant="outline" size="sm" onclick={() => (isCreating = false)} disabled={createPlaylistMutation.isPending}>
+				<Button
+					variant="outline"
+					size="sm"
+					onclick={() => (isCreating = false)}
+					disabled={createPlaylistMutation.isPending}
+				>
 					Cancel
 				</Button>
-				<Button type="submit" size="sm" disabled={!newPlaylistName.trim() || createPlaylistMutation.isPending}>
+				<Button
+					type="submit"
+					size="sm"
+					disabled={!newPlaylistName.trim() || createPlaylistMutation.isPending}
+				>
 					Create
 				</Button>
 			</div>
@@ -103,7 +112,10 @@
 	{/if}
 
 	{#if playlistsQuery.isPending}
-		<div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true">
+		<div
+			class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+			aria-busy="true"
+		>
 			{#each Array(4) as _}
 				<div class="flex flex-col gap-2">
 					<Skeleton class="aspect-video w-full" />
@@ -116,7 +128,9 @@
 		<div class="max-w-lg border-y border-[var(--border)] py-8" role="alert">
 			<h2 class="text-base font-semibold text-[var(--danger)]">Could not load playlists</h2>
 			<p class="mt-1 text-sm text-[var(--text-2)]">{playlistsQuery.error.message}</p>
-			<Button variant="outline" size="sm" class="mt-3" onclick={() => playlistsQuery.refetch()}>Retry</Button>
+			<Button variant="outline" size="sm" class="mt-3" onclick={() => playlistsQuery.refetch()}
+				>Retry</Button
+			>
 		</div>
 	{:else if !playlistsQuery.data || playlistsQuery.data.length === 0}
 		<div class="max-w-lg border-y border-[var(--border)] py-8">
@@ -127,13 +141,26 @@
 	{:else}
 		<div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 			{#each playlistsQuery.data as playlist (playlist.id)}
-				<a href={`/playlist/${playlist.id}`} class="group relative flex min-w-0 flex-col gap-2 rounded-[6px]">
-					<div class="relative aspect-video w-full overflow-hidden rounded-[6px] bg-[var(--surface)]">
+				<a
+					href={`/playlist/${playlist.id}`}
+					class="group relative flex min-w-0 flex-col gap-2 rounded-[6px]"
+				>
+					<div
+						class="relative aspect-video w-full overflow-hidden rounded-[6px] bg-[var(--surface)]"
+					>
 						{#if playlist.thumbnail}
-							<img src={playlist.thumbnail} alt={playlist.title} class="h-full w-full object-cover" />
+							<img
+								src={playlist.thumbnail}
+								alt={playlist.title}
+								class="h-full w-full object-cover"
+							/>
 						{:else if playlist.firstVideoId}
 							<VideoThumbnail
-								video={{ id: playlist.firstVideoId, fileId: playlist.firstVideoId, title: playlist.title }}
+								video={{
+									id: playlist.firstVideoId,
+									fileId: playlist.firstVideoId,
+									title: playlist.title
+								}}
 								class="h-full w-full"
 							/>
 						{:else}
@@ -141,13 +168,18 @@
 								<ListVideo class="h-6 w-6" />
 							</div>
 						{/if}
-						<span class="absolute right-1.5 bottom-1.5 rounded-[6px] bg-[#121416]/85 px-1.5 py-0.5 text-xs font-medium tabular-nums text-[#eceef0]">
+						<span
+							class="absolute right-1.5 bottom-1.5 rounded-[6px] bg-[#121416]/85 px-1.5 py-0.5 text-xs font-medium text-[#eceef0] tabular-nums"
+						>
 							{playlist.videoCount || playlist.videos?.length || 0} videos
 						</span>
 					</div>
-					<div class="flex items-start justify-between gap-2 min-w-0">
+					<div class="flex min-w-0 items-start justify-between gap-2">
 						<div class="min-w-0 flex-1">
-							<h3 class="truncate text-sm font-semibold text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)]" title={playlist.title}>
+							<h3
+								class="truncate text-sm font-semibold text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)]"
+								title={playlist.title}
+							>
 								{playlist.title}
 							</h3>
 							<p class="text-xs text-[var(--text-2)]">

@@ -13,8 +13,7 @@
 					'border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:bg-[var(--surface)] active:bg-[var(--active)]',
 				secondary:
 					'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)] active:bg-[var(--active)]',
-				ghost:
-					'text-[var(--text)] hover:bg-[var(--surface)] active:bg-[var(--active)]',
+				ghost: 'text-[var(--text)] hover:bg-[var(--surface)] active:bg-[var(--active)]',
 				destructive:
 					'border-[var(--danger)]/40 bg-transparent text-[var(--danger)] hover:bg-[var(--danger)]/10',
 				link: 'text-[var(--accent)] underline-offset-4 hover:underline border-transparent'

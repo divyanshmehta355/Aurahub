@@ -138,7 +138,11 @@ impl ForagerHandle {
     }
 
     pub fn snapshot(&self, paused: bool) -> ForagerStatus {
-        let mut s = self.status.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut s = self
+            .status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         s.paused = paused;
         if s.enabled && !s.running && paused {
             s.phase = "paused".to_string();
@@ -389,7 +393,9 @@ async fn reconcile_sync_collection(
     let mut cursor = sync_col
         .clone_with_type::<SyncedTitleRecord>()
         .find(doc! {})
-        .projection(doc! { "_id": 0, "normalized_title": 1, "video_id": 1, "file_id": 1, "source": 1 })
+        .projection(
+            doc! { "_id": 0, "normalized_title": 1, "video_id": 1, "file_id": 1, "source": 1 },
+        )
         .await
         .map_err(|e| format!("Sync collection read failed: {e}"))?;
 
@@ -629,7 +635,10 @@ async fn run_sync_cycle(
             continue;
         }
 
-        if validate_public_video_url(&item.download_link).await.is_err() {
+        if validate_public_video_url(&item.download_link)
+            .await
+            .is_err()
+        {
             summary.skipped += 1;
             continue;
         }

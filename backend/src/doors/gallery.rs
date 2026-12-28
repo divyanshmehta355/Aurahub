@@ -218,7 +218,8 @@ pub async fn get_video_thumbnail(
     };
 
     let mut final_url = thumb.unwrap_or_default();
-    if final_url.is_empty() && !file_id.is_empty()
+    if final_url.is_empty()
+        && !file_id.is_empty()
         && let Some(u) = fetch_aura_thumbnail(&file_id).await
     {
         final_url = u;

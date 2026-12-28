@@ -24,7 +24,10 @@
 	</div>
 
 	{#if form?.error}
-		<div class="rounded-[6px] border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--danger)]" role="alert">
+		<div
+			class="rounded-[6px] border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--danger)]"
+			role="alert"
+		>
 			{form.error}
 		</div>
 	{/if}

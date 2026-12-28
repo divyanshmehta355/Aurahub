@@ -115,12 +115,14 @@
 
 <div class="space-y-4 pb-8">
 	<div class="flex items-center justify-between gap-3">
-		<div class="flex items-center gap-2 min-w-0">
+		<div class="flex min-w-0 items-center gap-2">
 			<h1 class="text-base font-semibold text-[var(--text)]">
 				{contentModeState.isAdult ? '18+ feed' : 'Home'}
 			</h1>
 			{#if contentModeState.isAdult}
-				<span class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-xs font-medium tabular-nums text-[var(--text-2)]">
+				<span
+					class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-2)] tabular-nums"
+				>
 					18+
 				</span>
 			{/if}
@@ -132,7 +134,11 @@
 	</div>
 
 	{#if query.isPending}
-		<div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true" aria-label="Loading videos">
+		<div
+			class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+			aria-busy="true"
+			aria-label="Loading videos"
+		>
 			{#each Array(12) as _}
 				<div class="flex flex-col gap-2">
 					<Skeleton class="aspect-video w-full" />
@@ -179,7 +185,9 @@
 					<VideoThumbnail {video} class="aspect-video w-full">
 						<WatchLaterButton videoId={video.id} />
 						{#if video.duration}
-							<span class="absolute right-1.5 bottom-1.5 rounded-[6px] bg-[#121416]/85 px-1.5 py-0.5 text-xs font-medium leading-4 tabular-nums text-[#eceef0]">
+							<span
+								class="absolute right-1.5 bottom-1.5 rounded-[6px] bg-[#121416]/85 px-1.5 py-0.5 text-xs leading-4 font-medium text-[#eceef0] tabular-nums"
+							>
 								{formatDuration(video.duration)}
 							</span>
 						{/if}
@@ -194,14 +202,16 @@
 						/>
 						<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 							<h3
-								class="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)]"
+								class="line-clamp-2 text-sm leading-snug font-semibold text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)]"
 								title={video.title}
 							>
 								{video.title}
 							</h3>
 							<p class="truncate text-xs text-[var(--text-2)]">{uname}</p>
-							<p class="text-xs tabular-nums text-[var(--text-2)]">
-								{formatViews(video.views)} views · {formatTimeAgo(video.createdAt || video.created_at)}
+							<p class="text-xs text-[var(--text-2)] tabular-nums">
+								{formatViews(video.views)} views · {formatTimeAgo(
+									video.createdAt || video.created_at
+								)}
 							</p>
 						</div>
 					</div>

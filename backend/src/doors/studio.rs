@@ -98,14 +98,13 @@ async fn sync_bulk_videos_to_search(
     if ids.is_empty() || (state.courier.is_none() && state.opensearch.is_none()) {
         return;
     }
-    let updated_ids: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM videos WHERE uploader_id = $1 AND id = ANY($2)",
-    )
-    .bind(owner_id)
-    .bind(ids)
-    .fetch_all(db)
-    .await
-    .unwrap_or_default();
+    let updated_ids: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM videos WHERE uploader_id = $1 AND id = ANY($2)")
+            .bind(owner_id)
+            .bind(ids)
+            .fetch_all(db)
+            .await
+            .unwrap_or_default();
 
     if let Some(courier) = &state.courier {
         for vid in &updated_ids {
@@ -191,11 +190,12 @@ pub async fn dashboard(
     let (page, limit) = page_limit(q.page, q.limit, 20, 100);
     let offset = (page - 1) * limit;
 
-    let total: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM videos WHERE uploader_id = $1")
-        .bind(auth.user_id)
-        .fetch_one(db)
-        .await
-        .unwrap_or(0);
+    let total: i64 =
+        sqlx::query_scalar("SELECT COUNT(*)::bigint FROM videos WHERE uploader_id = $1")
+            .bind(auth.user_id)
+            .fetch_one(db)
+            .await
+            .unwrap_or(0);
 
     let rows = sqlx::query_as::<_, CreatorVideoRow>(
         "SELECT id, file_id, title, thumbnail_url, description, category, tags, is_adult, views, is_short,
@@ -278,12 +278,18 @@ pub async fn analytics(
     .fetch_one(db)
     .await;
     let Ok((total_views, total_likes, total_comments, total_videos)) = stats else {
-        return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to fetch analytics");
+        return json_msg(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to fetch analytics",
+        );
     };
 
     let today = Utc::now().date_naive();
     let start_date = today - Duration::days(days - 1);
-    let start_ts = start_date.and_hms_opt(0, 0, 0).unwrap().and_utc();
+    let start_ts = start_date
+        .and_hms_opt(0, 0, 0)
+        .map(|dt| dt.and_utc())
+        .unwrap_or_else(Utc::now);
 
     let activities = sqlx::query_as::<_, (NaiveDate, String, i64)>(
         "SELECT (COALESCE(ua.updated_at, ua.created_at) AT TIME ZONE 'UTC')::date AS date,
@@ -370,13 +376,12 @@ pub async fn analytics(
         return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to fetch creator");
     };
 
-    let subscribers: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM subscriptions WHERE subscribed_to_id = $1",
-    )
-    .bind(auth.user_id)
-    .fetch_one(db)
-    .await
-    .unwrap_or(0);
+    let subscribers: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM subscriptions WHERE subscribed_to_id = $1")
+            .bind(auth.user_id)
+            .fetch_one(db)
+            .await
+            .unwrap_or(0);
 
     let avg_views = if total_videos > 0 {
         total_views as f64 / total_videos as f64

@@ -121,7 +121,9 @@
 <div class="space-y-3 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] p-3">
 	<div class="flex flex-col gap-2 sm:flex-row">
 		<div class="relative min-w-0 flex-1">
-			<Search class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-2)]" />
+			<Search
+				class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-2)]"
+			/>
 			<Input
 				type="text"
 				bind:value={searchQuery}
@@ -143,7 +145,13 @@
 			<option value="tv">TV</option>
 			<option value="movie">Movie</option>
 		</select>
-		<Button type="button" size="sm" class="h-8 shrink-0 text-xs" onclick={runSearch} disabled={isSearching}>
+		<Button
+			type="button"
+			size="sm"
+			class="h-8 shrink-0 text-xs"
+			onclick={runSearch}
+			disabled={isSearching}
+		>
 			{#if isSearching}
 				<Loader2 class="h-3.5 w-3.5 animate-spin" />
 			{:else}
@@ -177,13 +185,19 @@
 			/>
 		</label>
 		<label class="flex cursor-pointer items-center gap-1.5">
-			<input type="checkbox" bind:checked={overwriteDescription} class="h-3.5 w-3.5 accent-[var(--accent)]" />
+			<input
+				type="checkbox"
+				bind:checked={overwriteDescription}
+				class="h-3.5 w-3.5 accent-[var(--accent)]"
+			/>
 			<span>Overwrite description</span>
 		</label>
 	</div>
 
 	{#if errorMsg}
-		<p class="rounded-[6px] border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-2.5 py-1.5 text-xs text-[var(--danger)]">
+		<p
+			class="rounded-[6px] border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-2.5 py-1.5 text-xs text-[var(--danger)]"
+		>
 			{errorMsg}
 		</p>
 	{/if}
@@ -194,7 +208,9 @@
 			<span>Searching TMDB...</span>
 		</div>
 	{:else if results.length > 0}
-		<div class="max-h-64 divide-y divide-[var(--border)] overflow-y-auto rounded-[6px] border border-[var(--border)]">
+		<div
+			class="max-h-64 divide-y divide-[var(--border)] overflow-y-auto rounded-[6px] border border-[var(--border)]"
+		>
 			{#each results as item (`${item.mediaType}-${item.id}`)}
 				<div class="flex items-start gap-2.5 p-2.5">
 					{#if item.posterUrl}
@@ -205,7 +221,9 @@
 							class="h-14 w-10 shrink-0 rounded-[4px] border border-[var(--border)] object-cover"
 						/>
 					{:else}
-						<div class="flex h-14 w-10 shrink-0 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)]">
+						<div
+							class="flex h-14 w-10 shrink-0 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)]"
+						>
 							{#if item.mediaType === 'tv'}
 								<Tv class="h-4 w-4" />
 							{:else}
@@ -217,14 +235,18 @@
 						<div class="flex flex-wrap items-center gap-1.5">
 							<span class="truncate text-xs font-semibold text-[var(--text)]">{item.title}</span>
 							{#if item.year}
-								<span class="text-[11px] tabular-nums text-[var(--text-2)]">({item.year})</span>
+								<span class="text-[11px] text-[var(--text-2)] tabular-nums">({item.year})</span>
 							{/if}
-							<span class="rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-1 py-0.2 text-[10px] uppercase text-[var(--text-2)]">
+							<span
+								class="py-0.2 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-1 text-[10px] text-[var(--text-2)] uppercase"
+							>
 								{item.mediaType}
 							</span>
 						</div>
 						{#if item.overview}
-							<p class="line-clamp-2 text-[11px] leading-snug text-[var(--text-2)]">{item.overview}</p>
+							<p class="line-clamp-2 text-[11px] leading-snug text-[var(--text-2)]">
+								{item.overview}
+							</p>
 						{/if}
 					</div>
 					<Button
@@ -246,6 +268,8 @@
 			{/each}
 		</div>
 	{:else if hasSearched}
-		<p class="py-3 text-center text-xs text-[var(--text-2)]">No TMDB matches found. Try a shorter query.</p>
+		<p class="py-3 text-center text-xs text-[var(--text-2)]">
+			No TMDB matches found. Try a shorter query.
+		</p>
 	{/if}
 </div>

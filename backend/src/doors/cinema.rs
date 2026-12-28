@@ -16,7 +16,9 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::bouncer::{AuthUser, OptionalAuthUser};
-use crate::courier::{TOPIC_VIDEO_LIFECYCLE, TOPIC_VIDEO_VIEWS, VideoLifecycleEvent, VideoViewEvent};
+use crate::courier::{
+    TOPIC_VIDEO_LIFECYCLE, TOPIC_VIDEO_VIEWS, VideoLifecycleEvent, VideoViewEvent,
+};
 use crate::doors::json_msg;
 use crate::doors::whispers::create_and_whisper;
 use crate::heart::AppState;
@@ -266,8 +268,12 @@ pub async fn list_videos(
         let order = match sort_type {
             "newest" => "videos.created_at DESC",
             "views" => "videos.views DESC, videos.created_at DESC",
-            "likes" => "(SELECT COUNT(*) FROM user_activities ua WHERE ua.video_id = videos.id AND ua.interaction_type = 'like') DESC, videos.created_at DESC",
-            "comments" => "(SELECT COUNT(*) FROM comments c WHERE c.video_id = videos.id) DESC, videos.created_at DESC",
+            "likes" => {
+                "(SELECT COUNT(*) FROM user_activities ua WHERE ua.video_id = videos.id AND ua.interaction_type = 'like') DESC, videos.created_at DESC"
+            }
+            "comments" => {
+                "(SELECT COUNT(*) FROM comments c WHERE c.video_id = videos.id) DESC, videos.created_at DESC"
+            }
             "random" => "random()",
             _ => "videos.created_at DESC, videos.views DESC",
         };
@@ -374,7 +380,10 @@ pub async fn search_videos(
 
     let mut os_hit: Option<(Vec<Value>, i64)> = None;
     if let Some(os) = &state.opensearch {
-        match os.search_videos(&query, "", show_adult, sort_type, 30, 0).await {
+        match os
+            .search_videos(&query, "", show_adult, sort_type, 30, 0)
+            .await
+        {
             Ok(res) => {
                 let mut user_map: std::collections::HashMap<String, (String, String)> =
                     std::collections::HashMap::new();
@@ -567,7 +576,17 @@ pub async fn autocomplete(
     let videos = match videos {
         Some(v) => v,
         None => {
-            let video_rows = sqlx::query_as::<_, (Uuid, String, String, Option<String>, Option<String>, Option<String>)>(
+            let video_rows = sqlx::query_as::<
+                _,
+                (
+                    Uuid,
+                    String,
+                    String,
+                    Option<String>,
+                    Option<String>,
+                    Option<String>,
+                ),
+            >(
                 "SELECT v.id, v.file_id, v.title, v.thumbnail_url, v.category, u.username
                  FROM videos v
                  LEFT JOIN users u ON u.id = v.uploader_id
@@ -941,13 +960,14 @@ pub async fn update_video(
     };
 
     if let Some(os) = &state.opensearch {
-        let uploader_username = sqlx::query_scalar::<_, String>("SELECT username FROM users WHERE id = $1")
-            .bind(v.uploader_id)
-            .fetch_optional(db)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        let uploader_username =
+            sqlx::query_scalar::<_, String>("SELECT username FROM users WHERE id = $1")
+                .bind(v.uploader_id)
+                .fetch_optional(db)
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default();
         let _ = os
             .index_video(&VideoDocument {
                 id: v.id.to_string(),
@@ -1146,8 +1166,15 @@ pub async fn toggle_like(
                     .await
                 && uploader_id != sender_id
             {
-                create_and_whisper(&state_bg, uploader_id, sender_id, "like", Some(video_id), None)
-                    .await;
+                create_and_whisper(
+                    &state_bg,
+                    uploader_id,
+                    sender_id,
+                    "like",
+                    Some(video_id),
+                    None,
+                )
+                .await;
             }
         });
     }
@@ -1249,14 +1276,15 @@ pub async fn trigger_refresh_expired(
     let Some(db) = &state.db else {
         return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
     };
-    let is_admin = sqlx::query_scalar::<_, Option<bool>>("SELECT is_admin FROM users WHERE id = $1")
-        .bind(auth.user_id)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
-        .flatten()
-        .unwrap_or(false);
+    let is_admin =
+        sqlx::query_scalar::<_, Option<bool>>("SELECT is_admin FROM users WHERE id = $1")
+            .bind(auth.user_id)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap_or(false);
     if !is_admin {
         return json_msg(StatusCode::FORBIDDEN, "Administrator privileges required");
     }
@@ -1319,7 +1347,10 @@ pub async fn tmdb_search(
         return Json(json!({ "configured": false, "results": [] })).into_response();
     }
     let query = q.q.unwrap_or_default();
-    let media_type = q.media_type.as_deref().filter(|m| *m == "movie" || *m == "tv");
+    let media_type = q
+        .media_type
+        .as_deref()
+        .filter(|m| *m == "movie" || *m == "tv");
     match crate::tmdb::search_for_picker(&state, &query, media_type).await {
         Ok(results) => Json(json!({ "configured": true, "results": results })).into_response(),
         Err(err) => json_msg(StatusCode::BAD_GATEWAY, &err),

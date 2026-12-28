@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use redis::AsyncCommands;
 use redis::aio::ConnectionManager;
-use sqlx::{Connection, PgConnection, PgPool};
 use sqlx::postgres::PgPoolOptions;
+use sqlx::{Connection, PgConnection, PgPool};
 use tracing::info;
 use uuid::Uuid;
 
@@ -90,7 +90,12 @@ pub async fn resolve_video_uuid(pool: &PgPool, identifier: &str) -> Option<Uuid>
 pub async fn invalidate_feed_cache(cache: &Option<ConnectionManager>) {
     let Some(cache) = cache else { return };
     let mut conn = cache.clone();
-    for pattern in ["feed:videos:*", "search:*", "search:auto:*", "autocomplete:*"] {
+    for pattern in [
+        "feed:videos:*",
+        "search:*",
+        "search:auto:*",
+        "autocomplete:*",
+    ] {
         let mut cursor: u64 = 0;
         loop {
             let res: Result<(u64, Vec<String>), _> = redis::cmd("SCAN")
@@ -114,7 +119,12 @@ pub async fn invalidate_feed_cache(cache: &Option<ConnectionManager>) {
 }
 
 /// Clamps pagination parameters to sane bounds.
-pub fn page_limit(page: Option<i64>, limit: Option<i64>, default_limit: i64, max_limit: i64) -> (i64, i64) {
+pub fn page_limit(
+    page: Option<i64>,
+    limit: Option<i64>,
+    default_limit: i64,
+    max_limit: i64,
+) -> (i64, i64) {
     let p = page.unwrap_or(1).max(1);
     let l = limit.unwrap_or(default_limit).clamp(1, max_limit);
     (p, l)

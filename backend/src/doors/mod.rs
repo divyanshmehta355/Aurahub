@@ -250,9 +250,9 @@ pub async fn health(State(state): State<AppState>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
     use crate::pantry::Config;
     use crate::velvet_rope::VelvetRope;
+    use std::sync::Arc;
 
     #[test]
     fn router_registers_without_conflicts() {

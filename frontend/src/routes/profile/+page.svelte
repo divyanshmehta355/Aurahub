@@ -243,7 +243,8 @@
 
 	{#if message.text}
 		<div
-			class="flex items-center gap-2 rounded-[6px] border px-3 py-2 text-xs {message.type === 'success'
+			class="flex items-center gap-2 rounded-[6px] border px-3 py-2 text-xs {message.type ===
+			'success'
 				? 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)]'
 				: 'border-[var(--danger)]/40 bg-[var(--danger)]/10 text-[var(--danger)]'}"
 			role={message.type === 'success' ? 'status' : 'alert'}
@@ -347,7 +348,9 @@
 
 				<div class="border-t border-[var(--border)] pt-4">
 					<h2 class="text-sm font-semibold text-[var(--text)]">Content preferences</h2>
-					<label class="mt-3 flex cursor-pointer items-start gap-3 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-3.5">
+					<label
+						class="mt-3 flex cursor-pointer items-start gap-3 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-3.5"
+					>
 						<input
 							type="checkbox"
 							checked={showAdultContent}
@@ -356,9 +359,12 @@
 						/>
 						<div class="space-y-0.5">
 							<div class="flex items-center gap-2">
-								<span class="text-sm font-medium text-[var(--text)]">Enable 18+ content toggle</span>
+								<span class="text-sm font-medium text-[var(--text)]">Enable 18+ content toggle</span
+								>
 								{#if showAdultContent}
-									<span class="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-2)]">
+									<span
+										class="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-2)]"
+									>
 										Enabled
 									</span>
 								{/if}
@@ -389,7 +395,7 @@
 				<Input type="email" bind:value={email} required />
 			</div>
 
-			<div class="border-t border-[var(--border)] pt-4 space-y-4">
+			<div class="space-y-4 border-t border-[var(--border)] pt-4">
 				<h2 class="text-sm font-semibold text-[var(--text)]">Change password</h2>
 
 				<div class="space-y-1.5">
@@ -399,7 +405,11 @@
 
 				<div class="space-y-1.5">
 					<Label class="text-xs font-medium text-[var(--text)]">New password (optional)</Label>
-					<Input type="password" bind:value={password} placeholder="Leave blank to keep current password" />
+					<Input
+						type="password"
+						bind:value={password}
+						placeholder="Leave blank to keep current password"
+					/>
 				</div>
 
 				{#if password}

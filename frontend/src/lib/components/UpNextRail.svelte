@@ -143,27 +143,38 @@
 	}
 </script>
 
-<section aria-label="Up next" class="flex min-w-0 flex-col gap-4 border-t border-[var(--border)] pt-5">
+<section
+	aria-label="Up next"
+	class="flex min-w-0 flex-col gap-4 border-t border-[var(--border)] pt-5"
+>
 	{#if playlistQuery.isPending && playlistId}
 		<Skeleton class="h-56 w-full" />
 	{:else if playlistQuery.data && playlistQuery.data.videos}
-		<div class="flex max-h-[420px] min-w-0 flex-col overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--bg)]">
+		<div
+			class="flex max-h-[420px] min-w-0 flex-col overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--bg)]"
+		>
 			<div class="border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
-				<h2 class="truncate text-sm font-semibold text-[var(--text)]">{playlistQuery.data.title}</h2>
-				<p class="text-xs tabular-nums text-[var(--text-2)]">
+				<h2 class="truncate text-sm font-semibold text-[var(--text)]">
+					{playlistQuery.data.title}
+				</h2>
+				<p class="text-xs text-[var(--text-2)] tabular-nums">
 					{playlistQuery.data.owner?.username || 'Playlist'} · {playlistQuery.data.videos.findIndex(
 						(v: any) => v.fileId === videoId || v.id === videoId
 					) + 1}/{playlistQuery.data.videos.length}
 				</p>
 			</div>
-			<div class="flex-1 overflow-y-auto divide-y divide-[var(--border)]">
+			<div class="flex-1 divide-y divide-[var(--border)] overflow-y-auto">
 				{#each playlistQuery.data.videos as pv, i}
 					{@const active = pv.fileId === videoId || pv.id === videoId}
 					<a
 						href={`/watch/${pv.fileId || pv.id}?list=${playlistId}`}
-						class="flex min-w-0 items-center gap-2.5 px-2.5 py-2 transition-colors duration-150 hover:bg-[var(--surface)] {active ? 'bg-[var(--surface)]' : ''}"
+						class="flex min-w-0 items-center gap-2.5 px-2.5 py-2 transition-colors duration-150 hover:bg-[var(--surface)] {active
+							? 'bg-[var(--surface)]'
+							: ''}"
 					>
-						<div class="flex w-4 shrink-0 items-center justify-center text-xs tabular-nums text-[var(--text-2)]">
+						<div
+							class="flex w-4 shrink-0 items-center justify-center text-xs text-[var(--text-2)] tabular-nums"
+						>
 							{#if active}
 								<Play class="h-3 w-3 fill-[var(--accent)] text-[var(--accent)]" />
 							{:else}
@@ -172,7 +183,11 @@
 						</div>
 						<VideoThumbnail video={pv} class="h-12 w-[86px] shrink-0" />
 						<div class="min-w-0 flex-1">
-							<h3 class="line-clamp-2 text-xs font-medium leading-snug {active ? 'text-[var(--accent)]' : 'text-[var(--text)]'}">
+							<h3
+								class="line-clamp-2 text-xs leading-snug font-medium {active
+									? 'text-[var(--accent)]'
+									: 'text-[var(--text)]'}"
+							>
 								{pv.title}
 							</h3>
 							<span class="block truncate text-xs text-[var(--text-2)]">
@@ -217,7 +232,10 @@
 		<div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 			{#each suggestionVideos as nextVideo (nextVideo.id || nextVideo.fileId)}
 				{@const uname = nextVideo.uploader?.username || nextVideo.uploader_username || 'Unknown'}
-				{@const avatar = resolveAvatar(nextVideo.uploader?.avatar || nextVideo.uploader_avatar, uname)}
+				{@const avatar = resolveAvatar(
+					nextVideo.uploader?.avatar || nextVideo.uploader_avatar,
+					uname
+				)}
 				<a
 					href={`/watch/${nextVideo.fileId || nextVideo.id}`}
 					class="group flex min-w-0 flex-col gap-2 rounded-[6px]"
@@ -225,7 +243,9 @@
 					<VideoThumbnail video={nextVideo} class="aspect-video w-full">
 						<WatchLaterButton videoId={nextVideo.id} />
 						{#if nextVideo.duration}
-							<span class="absolute right-1.5 bottom-1.5 rounded-[6px] bg-[#121416]/85 px-1.5 py-0.5 text-xs font-medium leading-4 tabular-nums text-[#eceef0]">
+							<span
+								class="absolute right-1.5 bottom-1.5 rounded-[6px] bg-[#121416]/85 px-1.5 py-0.5 text-xs leading-4 font-medium text-[#eceef0] tabular-nums"
+							>
 								{formatDuration(nextVideo.duration)}
 							</span>
 						{/if}
@@ -239,13 +259,13 @@
 						/>
 						<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 							<h3
-								class="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)]"
+								class="line-clamp-2 text-sm leading-snug font-semibold text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)]"
 								title={nextVideo.title}
 							>
 								{nextVideo.title}
 							</h3>
 							<p class="truncate text-xs text-[var(--text-2)]">{uname}</p>
-							<p class="text-xs tabular-nums text-[var(--text-2)]">
+							<p class="text-xs text-[var(--text-2)] tabular-nums">
 								{formatViews(nextVideo.views)} views · {formatTimeAgo(
 									nextVideo.createdAt || nextVideo.created_at
 								)}

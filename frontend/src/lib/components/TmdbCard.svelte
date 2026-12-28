@@ -26,9 +26,7 @@
 	});
 
 	let ratingLabel = $derived(
-		typeof tmdb.voteAverage === 'number' && tmdb.voteAverage > 0
-			? tmdb.voteAverage.toFixed(1)
-			: ''
+		typeof tmdb.voteAverage === 'number' && tmdb.voteAverage > 0 ? tmdb.voteAverage.toFixed(1) : ''
 	);
 </script>
 
@@ -52,13 +50,15 @@
 			<div class="flex flex-wrap items-start justify-between gap-2">
 				<div class="min-w-0 space-y-1">
 					<div class="flex flex-wrap items-center gap-2">
-						<h2 class="text-base font-semibold leading-snug text-[var(--text)]">
+						<h2 class="text-base leading-snug font-semibold text-[var(--text)]">
 							{tmdb.title}
 							{#if tmdb.year}
-								<span class="font-normal tabular-nums text-[var(--text-2)]">({tmdb.year})</span>
+								<span class="font-normal text-[var(--text-2)] tabular-nums">({tmdb.year})</span>
 							{/if}
 						</h2>
-						<span class="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-2)]">
+						<span
+							class="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-2)]"
+						>
 							{#if tmdb.mediaType === 'tv'}
 								<Tv class="h-3 w-3" />
 								TV
@@ -69,7 +69,9 @@
 						</span>
 					</div>
 
-					<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-[var(--text-2)]">
+					<div
+						class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-2)] tabular-nums"
+					>
 						{#if episodeLabel}
 							<span class="font-medium text-[var(--text)]">{episodeLabel}</span>
 						{/if}
@@ -105,7 +107,11 @@
 			</div>
 
 			{#if tmdb.overview}
-				<p class="text-xs leading-relaxed text-[var(--text-2)] sm:text-sm {compact ? 'line-clamp-3' : 'line-clamp-4'}">
+				<p
+					class="text-xs leading-relaxed text-[var(--text-2)] sm:text-sm {compact
+						? 'line-clamp-3'
+						: 'line-clamp-4'}"
+				>
 					{tmdb.overview}
 				</p>
 			{/if}
@@ -124,9 +130,7 @@
 				</div>
 			{/if}
 
-			<p class="text-[11px] text-[var(--text-2)]">
-				Metadata provided by TMDB.
-			</p>
+			<p class="text-[11px] text-[var(--text-2)]">Metadata provided by TMDB.</p>
 		</div>
 	</div>
 </section>

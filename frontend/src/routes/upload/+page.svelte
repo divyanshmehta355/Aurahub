@@ -170,7 +170,10 @@
 		const isValid = isVideoMime || validExtensions.includes(extension);
 
 		if (!isValid) {
-			fileError = `Unsupported file format: "${selectedFile.name}". Please upload a supported video file (${validExtensions.slice(0, 5).map((e) => e.toUpperCase()).join(', ')}).`;
+			fileError = `Unsupported file format: "${selectedFile.name}". Please upload a supported video file (${validExtensions
+				.slice(0, 5)
+				.map((e) => e.toUpperCase())
+				.join(', ')}).`;
 			error = fileError;
 			return false;
 		}
@@ -340,7 +343,9 @@
 							resolve(xhr.responseText);
 						}
 					} else {
-						reject(new Error(`Upload service returned HTTP ${xhr.status}: ${xhr.statusText || 'Error'}`));
+						reject(
+							new Error(`Upload service returned HTTP ${xhr.status}: ${xhr.statusText || 'Error'}`)
+						);
 					}
 				};
 
@@ -540,19 +545,25 @@
 </svelte:head>
 
 <div class="mx-auto max-w-4xl py-2 sm:py-4">
-	<Card.Root class="overflow-hidden rounded-[6px] border border-slate-border/80 bg-[var(--surface)]">
-		<div class="border-b border-slate-border/60 p-4 text-center sm:p-6 bg-[var(--surface)]">
-			<h1 class="text-2xl font-semibold tracking-tight text-[var(--text)] md:text-3xl">Upload Video</h1>
+	<Card.Root
+		class="overflow-hidden rounded-[6px] border border-slate-border/80 bg-[var(--surface)]"
+	>
+		<div class="border-b border-slate-border/60 bg-[var(--surface)] p-4 text-center sm:p-6">
+			<h1 class="text-2xl font-semibold tracking-tight text-[var(--text)] md:text-3xl">
+				Upload Video
+			</h1>
 			<p class="mt-1 text-xs text-[var(--text-2)] md:text-sm">
 				Publish cinematic videos and stories to the Aurahub community.
 			</p>
 		</div>
 
-		<div class="flex justify-center border-b border-slate-border/60 p-3 sm:p-5 bg-[var(--bg)]">
-			<div class="grid w-full max-w-2xl grid-cols-3 gap-1 rounded-[6px] border border-slate-border/60 bg-[var(--bg)] p-1 sm:p-1.5">
+		<div class="flex justify-center border-b border-slate-border/60 bg-[var(--bg)] p-3 sm:p-5">
+			<div
+				class="grid w-full max-w-2xl grid-cols-3 gap-1 rounded-[6px] border border-slate-border/60 bg-[var(--bg)] p-1 sm:p-1.5"
+			>
 				<button
 					onclick={() => (uploadType = 'direct')}
-					class={`flex items-center justify-center gap-1 rounded-[6px] px-2 py-2 text-xs font-semibold whitespace-nowrap transition-all sm:gap-2 sm:text-sm ${uploadType === 'direct' ? 'bg-aura-lavender text-midnight-ink  font-semibold' : 'text-muted-silver hover:text-soft-ivory'}`}
+					class={`flex items-center justify-center gap-1 rounded-[6px] px-2 py-2 text-xs font-semibold whitespace-nowrap transition-all sm:gap-2 sm:text-sm ${uploadType === 'direct' ? 'bg-aura-lavender font-semibold  text-midnight-ink' : 'text-muted-silver hover:text-soft-ivory'}`}
 				>
 					<UploadCloud class="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
 					<span class="sm:hidden">Direct</span>
@@ -560,7 +571,7 @@
 				</button>
 				<button
 					onclick={() => (uploadType = 'remote')}
-					class={`flex items-center justify-center gap-1 rounded-[6px] px-2 py-2 text-xs font-semibold whitespace-nowrap transition-all sm:gap-2 sm:text-sm ${uploadType === 'remote' ? 'bg-aura-lavender text-midnight-ink  font-semibold' : 'text-muted-silver hover:text-soft-ivory'}`}
+					class={`flex items-center justify-center gap-1 rounded-[6px] px-2 py-2 text-xs font-semibold whitespace-nowrap transition-all sm:gap-2 sm:text-sm ${uploadType === 'remote' ? 'bg-aura-lavender font-semibold  text-midnight-ink' : 'text-muted-silver hover:text-soft-ivory'}`}
 				>
 					<LinkIcon class="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
 					<span class="sm:hidden">Remote</span>
@@ -568,7 +579,7 @@
 				</button>
 				<button
 					onclick={() => (uploadType = 'playlist')}
-					class={`flex items-center justify-center gap-1 rounded-[6px] px-2 py-2 text-xs font-semibold whitespace-nowrap transition-all sm:gap-2 sm:text-sm ${uploadType === 'playlist' ? 'bg-aura-lavender text-midnight-ink  font-semibold' : 'text-muted-silver hover:text-soft-ivory'}`}
+					class={`flex items-center justify-center gap-1 rounded-[6px] px-2 py-2 text-xs font-semibold whitespace-nowrap transition-all sm:gap-2 sm:text-sm ${uploadType === 'playlist' ? 'bg-aura-lavender font-semibold  text-midnight-ink' : 'text-muted-silver hover:text-soft-ivory'}`}
 				>
 					<ListVideo class="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
 					<span class="sm:hidden">Batch</span>
@@ -588,7 +599,7 @@
 						<CheckCircle class="h-10 w-10" />
 					</div>
 					<h2 class="mb-2 text-2xl font-semibold">Upload Complete!</h2>
-					<p class="text-muted-foreground mb-8 max-w-md">
+					<p class="mb-8 max-w-md text-muted-foreground">
 						Your video has been successfully uploaded and is now processing.
 					</p>
 					<div class="flex flex-col-reverse gap-3 sm:flex-row sm:gap-4">
@@ -609,7 +620,7 @@
 				>
 					{#if error}
 						<div
-							class="bg-destructive/10 text-destructive flex items-center justify-between rounded-[6px] p-4 text-sm font-medium"
+							class="flex items-center justify-between rounded-[6px] bg-destructive/10 p-4 text-sm font-medium text-destructive"
 						>
 							{error}
 							<button type="button" onclick={() => (error = '')}><X class="h-4 w-4" /></button>
@@ -652,7 +663,7 @@
 										Video File <span class="text-destructive">*</span>
 									</Label>
 									{#if file}
-										<span class="text-xs text-muted-foreground font-mono">
+										<span class="font-mono text-xs text-muted-foreground">
 											{(file.size / (1024 * 1024)).toFixed(2)} MB
 										</span>
 									{/if}
@@ -681,58 +692,83 @@
 										<div
 											class={`flex min-h-[170px] w-full flex-col items-center justify-center rounded-[6px] border-2 border-dashed p-6 text-center transition-all duration-200  ${
 												dragOverValid
-													? 'border-primary bg-primary/10 ring-4 ring-primary/20 scale-[1.01]'
-													: 'border-destructive bg-destructive/10 ring-4 ring-destructive/20 animate-pulse'
+													? 'scale-[1.01] border-primary bg-primary/10 ring-4 ring-primary/20'
+													: 'animate-pulse border-destructive bg-destructive/10 ring-4 ring-destructive/20'
 											}`}
 										>
 											{#if dragOverValid}
-												<div class="mb-3 flex h-14 w-14 items-center justify-center rounded-[6px] bg-primary/20 text-primary">
+												<div
+													class="mb-3 flex h-14 w-14 items-center justify-center rounded-[6px] bg-primary/20 text-primary"
+												>
 													<UploadCloud class="h-8 w-8 animate-bounce text-primary" />
 												</div>
-												<p class="text-base font-semibold text-foreground">Drop video here to upload</p>
-												<span class="mt-1.5 inline-flex items-center gap-1.5 rounded-[6px] bg-primary/20 px-3 py-0.5 text-xs font-semibold text-primary">
+												<p class="text-base font-semibold text-foreground">
+													Drop video here to upload
+												</p>
+												<span
+													class="mt-1.5 inline-flex items-center gap-1.5 rounded-[6px] bg-primary/20 px-3 py-0.5 text-xs font-semibold text-primary"
+												>
 													<CheckCircle2 class="h-3.5 w-3.5" />
 													Supported video format
 												</span>
 											{:else}
-												<div class="mb-3 flex h-14 w-14 items-center justify-center rounded-[6px] bg-destructive/20 text-destructive">
+												<div
+													class="mb-3 flex h-14 w-14 items-center justify-center rounded-[6px] bg-destructive/20 text-destructive"
+												>
 													<AlertCircle class="h-8 w-8 text-destructive" />
 												</div>
-												<p class="text-base font-semibold text-destructive">Unsupported file type</p>
-												<span class="mt-1.5 inline-flex items-center gap-1.5 rounded-[6px] bg-destructive/20 px-3 py-0.5 text-xs font-semibold text-destructive">
+												<p class="text-base font-semibold text-destructive">
+													Unsupported file type
+												</p>
+												<span
+													class="mt-1.5 inline-flex items-center gap-1.5 rounded-[6px] bg-destructive/20 px-3 py-0.5 text-xs font-semibold text-destructive"
+												>
 													Only video files (MP4, WebM, OGG, MOV, MKV) are allowed
 												</span>
 											{/if}
 										</div>
 									{:else if file}
 										<!-- Selected File Showcase Card -->
-										<div class="relative flex w-full flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-[6px] border-2 border-primary/40 bg-[var(--surface)] p-4 sm:p-5 transition-all">
-											<div class="flex items-center gap-3.5 min-w-0 flex-1">
-												<div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-[6px] bg-primary/15 text-primary border border-primary/20">
+										<div
+											class="relative flex w-full flex-col items-start justify-between gap-4 rounded-[6px] border-2 border-primary/40 bg-[var(--surface)] p-4 transition-all sm:flex-row sm:items-center sm:p-5"
+										>
+											<div class="flex min-w-0 flex-1 items-center gap-3.5">
+												<div
+													class="flex h-12 w-12 shrink-0 items-center justify-center rounded-[6px] border border-primary/20 bg-primary/15 text-primary"
+												>
 													<FileVideo class="h-6 w-6" />
 												</div>
 												<div class="min-w-0 flex-1">
 													<div class="flex items-center gap-2">
-														<p class="min-w-0 truncate text-sm font-semibold text-foreground" title={file.name}>
+														<p
+															class="min-w-0 truncate text-sm font-semibold text-foreground"
+															title={file.name}
+														>
 															{file.name}
 														</p>
-														<span class="shrink-0 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">
+														<span
+															class="shrink-0 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary"
+														>
 															{file.name.split('.').pop() || 'VIDEO'}
 														</span>
 													</div>
-													<div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+													<div
+														class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+													>
 														<span class="font-mono font-medium text-foreground">
 															{(file.size / (1024 * 1024)).toFixed(2)} MB
 														</span>
 														<span>•</span>
-														<span class="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+														<span
+															class="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400"
+														>
 															<CheckCircle2 class="h-3 w-3" /> Ready to upload
 														</span>
 													</div>
 												</div>
 											</div>
 
-											<div class="flex items-center gap-2 self-end sm:self-center shrink-0">
+											<div class="flex shrink-0 items-center gap-2 self-end sm:self-center">
 												<label
 													for="videoFile"
 													class="inline-flex h-8 cursor-pointer items-center justify-center rounded-[6px] border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -744,7 +780,7 @@
 													variant="ghost"
 													size="sm"
 													disabled={isUploading}
-													class="h-8 w-8 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+													class="h-8 w-8 p-0 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
 													onclick={clearSelectedFile}
 													title="Remove selected file"
 												>
@@ -761,11 +797,18 @@
 											}`}
 										>
 											<div class="flex flex-col items-center justify-center">
-												<div class="mb-3 flex h-12 w-12 items-center justify-center rounded-[6px] bg-muted text-muted-foreground transition-all duration-150 group-hover:bg-primary/10 group-hover:text-primary">
-													<UploadCloud class="h-6 w-6 transition-transform group-hover:-translate-y-0.5" />
+												<div
+													class="mb-3 flex h-12 w-12 items-center justify-center rounded-[6px] bg-muted text-muted-foreground transition-all duration-150 group-hover:bg-primary/10 group-hover:text-primary"
+												>
+													<UploadCloud
+														class="h-6 w-6 transition-transform group-hover:-translate-y-0.5"
+													/>
 												</div>
 												<p class="text-sm font-semibold text-foreground">
-													Drag & drop video here, or <span class="text-primary underline decoration-primary/40 underline-offset-2 group-hover:decoration-primary">browse files</span>
+													Drag & drop video here, or <span
+														class="text-primary underline decoration-primary/40 underline-offset-2 group-hover:decoration-primary"
+														>browse files</span
+													>
 												</p>
 												<p class="mt-1 text-xs text-muted-foreground">
 													Direct high-speed video upload
@@ -774,7 +817,9 @@
 												<!-- Supported Format Pill Chips -->
 												<div class="mt-3 flex flex-wrap items-center justify-center gap-1.5">
 													{#each ['MP4', 'WebM', 'OGG', 'MOV', 'MKV'] as fmt}
-														<span class="rounded-md border border-border/70 bg-muted/60 px-2 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground transition-colors group-hover:border-primary/30 group-hover:text-foreground">
+														<span
+															class="rounded-md border border-border/70 bg-muted/60 px-2 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground transition-colors group-hover:border-primary/30 group-hover:text-foreground"
+														>
 															{fmt}
 														</span>
 													{/each}
@@ -785,7 +830,9 @@
 
 									<!-- Inline Format Validation Error Feedback -->
 									{#if fileError}
-										<div class="mt-2 flex items-center justify-between rounded-[6px] border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive animate-in fade-in slide-in-from-top-1 duration-150">
+										<div
+											class="animate-in fade-in slide-in-from-top-1 mt-2 flex items-center justify-between rounded-[6px] border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive duration-150"
+										>
 											<div class="flex items-center gap-2">
 												<AlertCircle class="h-4 w-4 shrink-0" />
 												<span>{fileError}</span>
@@ -793,7 +840,7 @@
 											<button
 												type="button"
 												onclick={() => (fileError = '')}
-												class="hover:opacity-80 p-0.5"
+												class="p-0.5 hover:opacity-80"
 												title="Dismiss error"
 											>
 												<X class="h-3.5 w-3.5" />
@@ -811,7 +858,7 @@
 									id="category"
 									bind:value={category}
 									disabled={isUploading}
-									class="border-input h-10 w-full rounded-md border bg-background px-3 text-sm focus:ring-2 focus:ring-primary focus:outline-none disabled:opacity-50"
+									class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus:ring-2 focus:ring-primary focus:outline-none disabled:opacity-50"
 								>
 									<option value="Other">Other</option>
 									<option value="Gaming">Gaming</option>
@@ -846,17 +893,17 @@
 
 							<!-- Tag Input Box with Chips -->
 							<div
-								class="border-input focus-within:ring-2 focus-within:ring-primary focus-within:border-primary flex min-h-[46px] w-full flex-wrap items-center gap-2 rounded-[6px] border bg-background/50 p-2 text-sm transition-all"
+								class="flex min-h-[46px] w-full flex-wrap items-center gap-2 rounded-[6px] border border-input bg-background/50 p-2 text-sm transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary"
 							>
 								{#each tags as tag (tag)}
 									<span
-										class="inline-flex items-center gap-1 rounded-[6px] border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary transition-all animate-in zoom-in-95 duration-150"
+										class="animate-in zoom-in-95 inline-flex items-center gap-1 rounded-[6px] border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary transition-all duration-150"
 									>
 										<span>#{tag}</span>
 										<button
 											type="button"
 											onclick={() => removeTag(tag)}
-											class="text-primary/70 hover:text-primary hover:bg-primary/20 -mr-0.5 ml-0.5 rounded-[6px] p-0.5 transition-colors"
+											class="-mr-0.5 ml-0.5 rounded-[6px] p-0.5 text-primary/70 transition-colors hover:bg-primary/20 hover:text-primary"
 											title={`Remove #${tag}`}
 											aria-label={`Remove #${tag}`}
 										>
@@ -914,7 +961,7 @@
 									id="isShort"
 									bind:checked={isShort}
 									disabled={isUploading}
-									class="border-input h-4 w-4 rounded text-primary focus:ring-primary disabled:opacity-50"
+									class="h-4 w-4 rounded border-input text-primary focus:ring-primary disabled:opacity-50"
 								/>
 								<Label for="isShort" class="cursor-pointer">Upload as Short (Vertical Video)</Label>
 							</div>
@@ -924,7 +971,7 @@
 									id="isAdult"
 									bind:checked={isAdult}
 									disabled={isUploading}
-									class="border-input h-4 w-4 rounded text-primary focus:ring-primary disabled:opacity-50"
+									class="h-4 w-4 rounded border-input text-primary focus:ring-primary disabled:opacity-50"
 								/>
 								<Label for="isAdult" class="cursor-pointer">Contains Adult Content</Label>
 							</div>
@@ -932,10 +979,14 @@
 					</div>
 
 					{#if isUploading}
-						<div class="rounded-[6px] border border-aura-lavender/30 bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+						<div
+							class="space-y-4 rounded-[6px] border border-aura-lavender/30 bg-[var(--surface)] p-4 sm:p-5"
+						>
 							<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 								<div class="flex min-w-0 items-center gap-3">
-									<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] bg-aura-lavender/15 text-[var(--accent)]">
+									<div
+										class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] bg-aura-lavender/15 text-[var(--accent)]"
+									>
 										<UploadCloud class="h-5 w-5 animate-bounce" />
 									</div>
 									<div class="min-w-0 flex-1">
@@ -946,12 +997,14 @@
 									</div>
 								</div>
 								<div class="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
-									<span class="font-mono text-2xl font-semibold text-[var(--accent)]">{uploadProgress}%</span>
+									<span class="font-mono text-2xl font-semibold text-[var(--accent)]"
+										>{uploadProgress}%</span
+									>
 									<Button
 										type="button"
 										variant="outline"
 										size="sm"
-										class="h-8 gap-1.5 rounded-[6px] border-destructive/40 text-destructive hover:bg-destructive hover:text-white transition-colors"
+										class="h-8 gap-1.5 rounded-[6px] border-destructive/40 text-destructive transition-colors hover:bg-destructive hover:text-white"
 										onclick={cancelUpload}
 									>
 										<X class="h-3.5 w-3.5" />
@@ -971,21 +1024,27 @@
 							</div>
 
 							<!-- Metrics Grid: Uploaded of Total, Speed, and Estimated Time -->
-							<div class="grid grid-cols-1 gap-2 border-t border-slate-border/60 pt-3 text-xs sm:grid-cols-3">
+							<div
+								class="grid grid-cols-1 gap-2 border-t border-slate-border/60 pt-3 text-xs sm:grid-cols-3"
+							>
 								<div class="space-y-0.5">
-									<span class="text-[var(--text-2)] block text-[11px] font-medium">Uploaded</span>
+									<span class="block text-[11px] font-medium text-[var(--text-2)]">Uploaded</span>
 									<span class="font-mono font-semibold text-[var(--text)]">
 										{formatBytes(uploadedBytes)} / {formatBytes(totalBytes || file?.size || 0)}
 									</span>
 								</div>
 								<div class="space-y-0.5 sm:text-center">
-									<span class="text-[var(--text-2)] block text-[11px] font-medium">Upload Speed</span>
+									<span class="block text-[11px] font-medium text-[var(--text-2)]"
+										>Upload Speed</span
+									>
 									<span class="font-mono font-semibold text-[var(--text)]">
 										{formatSpeed(uploadSpeed)}
 									</span>
 								</div>
 								<div class="space-y-0.5 sm:text-right">
-									<span class="text-[var(--text-2)] block text-[11px] font-medium">Time Remaining</span>
+									<span class="block text-[11px] font-medium text-[var(--text-2)]"
+										>Time Remaining</span
+									>
 									<span class="font-mono font-semibold text-[var(--text)]">
 										{formatEta(etaSeconds)}
 									</span>
@@ -999,7 +1058,7 @@
 							<Button
 								type="button"
 								variant="destructive"
-								class="text-md h-12 w-full gap-2 font-semibold rounded-[6px] transition-all"
+								class="text-md h-12 w-full gap-2 rounded-[6px] font-semibold transition-all"
 								onclick={cancelUpload}
 							>
 								<X class="h-5 w-5" />
@@ -1009,7 +1068,7 @@
 							<Button
 								type="submit"
 								disabled={uploadType === 'direct' && !file}
-								class="text-md h-12 w-full font-semibold rounded-[6px] bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-aura-lavender/90 shadow-aura-lavender/25 disabled:opacity-40"
+								class="text-md h-12 w-full rounded-[6px] bg-[var(--accent)] font-semibold text-[var(--accent-fg)] shadow-aura-lavender/25 hover:bg-aura-lavender/90 disabled:opacity-40"
 							>
 								Upload Video
 							</Button>

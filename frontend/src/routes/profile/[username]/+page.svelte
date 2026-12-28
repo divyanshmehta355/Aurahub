@@ -22,8 +22,7 @@
 
 	let profileQuery = createInfiniteQuery(
 		() => {
-			const matchesSsr =
-				!contentModeState.isAdult && data.profile?.user?.username === username;
+			const matchesSsr = !contentModeState.isAdult && data.profile?.user?.username === username;
 			return {
 				queryKey: ['profile', username, contentModeState.isAdult],
 				queryFn: async ({ pageParam = 1 }) =>
@@ -118,9 +117,17 @@
 </script>
 
 <svelte:head>
-	<title>{activeProfile?.user?.username ? `${activeProfile.user.username} - Aurahub` : username ? `${username} - Aurahub` : 'Channel - Aurahub'}</title>
+	<title
+		>{activeProfile?.user?.username
+			? `${activeProfile.user.username} - Aurahub`
+			: username
+				? `${username} - Aurahub`
+				: 'Channel - Aurahub'}</title
+	>
 	{#if activeProfile?.user}
-		{@const desc = (activeProfile.user.bio || `Watch videos from ${activeProfile.user.username} on Aurahub`).slice(0, 160)}
+		{@const desc = (
+			activeProfile.user.bio || `Watch videos from ${activeProfile.user.username} on Aurahub`
+		).slice(0, 160)}
 		<meta name="description" content={desc} />
 		<meta property="og:title" content={activeProfile.user.username} />
 		<meta property="og:description" content={desc} />
@@ -153,13 +160,19 @@
 {:else if profileQuery.isError || !firstPage}
 	<div class="max-w-lg border-y border-[var(--border)] py-8" role="alert">
 		<h2 class="text-base font-semibold text-[var(--danger)]">Channel not found</h2>
-		<p class="mt-1 text-sm text-[var(--text-2)]">{profileQuery.error?.message || 'User not found.'}</p>
-		<Button variant="outline" size="sm" class="mt-3" onclick={() => profileQuery.refetch()}>Retry</Button>
+		<p class="mt-1 text-sm text-[var(--text-2)]">
+			{profileQuery.error?.message || 'User not found.'}
+		</p>
+		<Button variant="outline" size="sm" class="mt-3" onclick={() => profileQuery.refetch()}
+			>Retry</Button
+		>
 	</div>
 {:else}
 	<div class="space-y-6 pb-8">
 		{#if firstPage.user.banner}
-			<div class="aspect-[3/1] w-full overflow-hidden rounded-[6px] bg-[var(--surface)] sm:aspect-[5/1]">
+			<div
+				class="aspect-[3/1] w-full overflow-hidden rounded-[6px] bg-[var(--surface)] sm:aspect-[5/1]"
+			>
 				<img
 					src={firstPage.user.banner}
 					alt={`${firstPage.user.username}'s banner`}
@@ -169,8 +182,10 @@
 		{/if}
 
 		<!-- Channel header -->
-		<div class="flex flex-col gap-4 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-center sm:justify-between">
-			<div class="flex items-start gap-4 min-w-0">
+		<div
+			class="flex flex-col gap-4 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-center sm:justify-between"
+		>
+			<div class="flex min-w-0 items-start gap-4">
 				<img
 					src={resolveAvatar(firstPage.user.avatar, firstPage.user.username)}
 					alt={firstPage.user.username}
@@ -180,11 +195,11 @@
 					<h1 class="truncate text-2xl font-semibold tracking-tight text-[var(--text)]">
 						{firstPage.user.username}
 					</h1>
-					<p class="mt-0.5 text-xs tabular-nums text-[var(--text-2)]">
+					<p class="mt-0.5 text-xs text-[var(--text-2)] tabular-nums">
 						{firstPage.user.subscriberCount || 0} subscribers · {profileVideos.length} videos
 					</p>
 					{#if firstPage.user.bio}
-						<p class="mt-2 max-w-2xl whitespace-pre-line text-sm text-[var(--text-2)]">
+						<p class="mt-2 max-w-2xl text-sm whitespace-pre-line text-[var(--text-2)]">
 							{firstPage.user.bio}
 						</p>
 					{/if}
@@ -218,23 +233,30 @@
 		{#if profileVideos.length > 0}
 			<div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 				{#each profileVideos as video (video.id || video.fileId)}
-					<a href={`/watch/${video.fileId || video.id}`} class="group flex min-w-0 flex-col gap-2 rounded-[6px]">
+					<a
+						href={`/watch/${video.fileId || video.id}`}
+						class="group flex min-w-0 flex-col gap-2 rounded-[6px]"
+					>
 						<VideoThumbnail {video} class="aspect-video w-full">
 							{#if video.duration}
-								<span class="absolute right-1.5 bottom-1.5 rounded-[6px] bg-[#121416]/85 px-1.5 py-0.5 text-xs font-medium leading-4 tabular-nums text-[#eceef0]">
+								<span
+									class="absolute right-1.5 bottom-1.5 rounded-[6px] bg-[#121416]/85 px-1.5 py-0.5 text-xs leading-4 font-medium text-[#eceef0] tabular-nums"
+								>
 									{formatDuration(video.duration)}
 								</span>
 							{/if}
 						</VideoThumbnail>
 						<div class="flex min-w-0 flex-col gap-0.5">
 							<h3
-								class="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)]"
+								class="line-clamp-2 text-sm leading-snug font-semibold text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)]"
 								title={video.title}
 							>
 								{video.title}
 							</h3>
-							<p class="text-xs tabular-nums text-[var(--text-2)]">
-								{formatViews(video.views)} views · {new Date(video.created_at || video.createdAt || Date.now()).toLocaleDateString()}
+							<p class="text-xs text-[var(--text-2)] tabular-nums">
+								{formatViews(video.views)} views · {new Date(
+									video.created_at || video.createdAt || Date.now()
+								).toLocaleDateString()}
 							</p>
 						</div>
 					</a>
@@ -258,7 +280,9 @@
 					{/if}
 				</div>
 			{:else}
-				<p class="mt-6 border-t border-[var(--border)] pt-4 text-center text-xs text-[var(--text-2)]">
+				<p
+					class="mt-6 border-t border-[var(--border)] pt-4 text-center text-xs text-[var(--text-2)]"
+				>
 					You're all caught up.
 				</p>
 			{/if}

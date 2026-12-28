@@ -215,14 +215,22 @@
 		{:else if dashboardQuery.isError}
 			<div class="max-w-lg border-y border-[var(--border)] py-8" role="alert">
 				<h2 class="text-base font-semibold text-[var(--danger)]">Could not load videos</h2>
-				<p class="mt-1 text-sm text-[var(--text-2)]">{dashboardQuery.error.message || 'Failed to load dashboard data.'}</p>
-				<Button variant="outline" size="sm" class="mt-3" onclick={() => dashboardQuery.refetch()}>Retry</Button>
+				<p class="mt-1 text-sm text-[var(--text-2)]">
+					{dashboardQuery.error.message || 'Failed to load dashboard data.'}
+				</p>
+				<Button variant="outline" size="sm" class="mt-3" onclick={() => dashboardQuery.refetch()}
+					>Retry</Button
+				>
 			</div>
 		{:else}
 			<div class="space-y-3">
 				{#if selectedVideos.size > 0}
-					<div class="flex flex-wrap items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-						<span class="text-xs font-semibold tabular-nums text-[var(--text)]">{selectedVideos.size} selected</span>
+					<div
+						class="flex flex-wrap items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
+					>
+						<span class="text-xs font-semibold text-[var(--text)] tabular-nums"
+							>{selectedVideos.size} selected</span
+						>
 						<div class="mx-1 hidden h-4 w-px bg-[var(--border)] sm:block"></div>
 						<Button
 							variant="outline"
@@ -269,9 +277,13 @@
 					</div>
 				{/if}
 
-				<div class="w-full overflow-x-auto rounded-[6px] border border-[var(--border)] bg-[var(--bg)]">
+				<div
+					class="w-full overflow-x-auto rounded-[6px] border border-[var(--border)] bg-[var(--bg)]"
+				>
 					<table class="w-full text-left text-sm whitespace-nowrap md:whitespace-normal">
-						<thead class="border-b border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--text-2)]">
+						<thead
+							class="border-b border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--text-2)]"
+						>
 							<tr>
 								<th class="w-10 px-3 py-2.5 text-center">
 									<input
@@ -311,7 +323,7 @@
 										/>
 									</td>
 									<td class="px-3 py-2.5">
-										<div class="flex min-w-[200px] max-w-md items-center gap-3">
+										<div class="flex max-w-md min-w-[200px] items-center gap-3">
 											<VideoThumbnail {video} class="h-10 w-[72px] shrink-0" />
 											<div class="min-w-0 flex-1">
 												<a
@@ -322,7 +334,7 @@
 													{video.title}
 												</a>
 												{#if video.duration}
-													<span class="text-xs tabular-nums text-[var(--text-2)]">
+													<span class="text-xs text-[var(--text-2)] tabular-nums">
 														{formatDuration(video.duration)}
 													</span>
 												{/if}
@@ -334,19 +346,27 @@
 									</td>
 									<td class="px-3 py-2.5">
 										<div class="flex flex-wrap items-center gap-1.5 text-xs">
-											<span class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-[var(--text)]">
+											<span
+												class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-[var(--text)]"
+											>
 												{video.visibility || 'public'}
 											</span>
 											{#if video.isAdult}
-												<span class="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 tabular-nums text-[var(--text-2)]">
+												<span
+													class="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-[var(--text-2)] tabular-nums"
+												>
 													18+
 												</span>
 											{/if}
 										</div>
 									</td>
-									<td class="px-3 py-2.5 text-xs tabular-nums text-[var(--text-2)]">{video.views || 0}</td>
-									<td class="px-3 py-2.5 text-xs tabular-nums text-[var(--text-2)]">
-										{new Date(video.createdAt || video.created_at || Date.now()).toLocaleDateString()}
+									<td class="px-3 py-2.5 text-xs text-[var(--text-2)] tabular-nums"
+										>{video.views || 0}</td
+									>
+									<td class="px-3 py-2.5 text-xs text-[var(--text-2)] tabular-nums">
+										{new Date(
+											video.createdAt || video.created_at || Date.now()
+										).toLocaleDateString()}
 									</td>
 									<td class="px-3 py-2.5 text-right">
 										<Button
@@ -365,7 +385,9 @@
 					</table>
 				</div>
 
-				<div class="flex flex-col items-center gap-2 border-t border-[var(--border)] pt-4 text-xs text-[var(--text-2)]">
+				<div
+					class="flex flex-col items-center gap-2 border-t border-[var(--border)] pt-4 text-xs text-[var(--text-2)]"
+				>
 					<span class="tabular-nums">
 						Showing {dashboardVideos.length} of {totalVideos} videos
 					</span>
@@ -393,6 +415,11 @@
 </div>
 
 <EditVideoModal
-	bind:open={() => editModalOpen, (open) => { if (!open) closeEditModal(); }}
+	bind:open={
+		() => editModalOpen,
+		(open) => {
+			if (!open) closeEditModal();
+		}
+	}
 	video={editingVideo}
 />

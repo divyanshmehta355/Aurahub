@@ -42,12 +42,11 @@ pub async fn is_kill_switch_active(state: &AppState, key: &str) -> bool {
     }
 
     if let Some(db) = &state.db
-        && let Ok(Some(val)) = sqlx::query_scalar::<_, String>(
-            "SELECT value FROM system_settings WHERE key = $1",
-        )
-        .bind(key)
-        .fetch_optional(db)
-        .await
+        && let Ok(Some(val)) =
+            sqlx::query_scalar::<_, String>("SELECT value FROM system_settings WHERE key = $1")
+                .bind(key)
+                .fetch_optional(db)
+                .await
     {
         let active = val == "true" || val == "1";
         if let Some(cache) = &state.cache {
@@ -109,9 +108,7 @@ pub async fn check_kill_switch(state: &AppState, key: &str, is_admin: bool) -> O
         SWITCH_FREEZE_REGISTRATION => {
             "New user registrations are temporarily closed by platform administration."
         }
-        SWITCH_FREEZE_COMMENTS => {
-            "Commenting is temporarily paused by platform administration."
-        }
+        SWITCH_FREEZE_COMMENTS => "Commenting is temporarily paused by platform administration.",
         _ => "This action is temporarily suspended by platform administration.",
     };
 

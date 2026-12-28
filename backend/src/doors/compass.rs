@@ -294,7 +294,18 @@ pub async fn suggestions(
         }
     }
 
-    let Ok(videos) = recommended_query(db, viewer_uuid, None, false, show_adult, &seed, limit, offset).await else {
+    let Ok(videos) = recommended_query(
+        db,
+        viewer_uuid,
+        None,
+        false,
+        show_adult,
+        &seed,
+        limit,
+        offset,
+    )
+    .await
+    else {
         return json_msg(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to fetch suggestions",

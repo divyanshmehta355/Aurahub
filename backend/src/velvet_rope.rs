@@ -79,7 +79,9 @@ impl VelvetRope {
     /// Records a failed attempt (used by login limiter so successes don't count).
     pub fn record(&self, key: &str) {
         let mut map = self.buckets.lock().unwrap_or_else(|e| e.into_inner());
-        map.entry(key.to_string()).or_default().push_back(Instant::now());
+        map.entry(key.to_string())
+            .or_default()
+            .push_back(Instant::now());
     }
 }
 
@@ -177,7 +179,10 @@ mod tests {
     #[test]
     fn trusts_xff_only_from_local_proxy() {
         let mut headers = HeaderMap::new();
-        headers.insert("x-forwarded-for", HeaderValue::from_static("203.0.113.5, 10.0.0.1"));
+        headers.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("203.0.113.5, 10.0.0.1"),
+        );
 
         let local = ConnectInfo("127.0.0.1:4000".parse::<SocketAddr>().unwrap());
         assert_eq!(client_ip(&headers, Some(local)), "203.0.113.5");

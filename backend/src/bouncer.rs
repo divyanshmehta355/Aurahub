@@ -35,7 +35,11 @@ pub struct AuthUser {
 #[derive(Debug, Clone)]
 pub struct OptionalAuthUser(pub Option<AuthUser>);
 
-pub fn sign_token(user_id: Uuid, is_admin: bool, secret: &str) -> Result<String, jsonwebtoken::errors::Error> {
+pub fn sign_token(
+    user_id: Uuid,
+    is_admin: bool,
+    secret: &str,
+) -> Result<String, jsonwebtoken::errors::Error> {
     let exp = (Utc::now() + Duration::days(7)).timestamp() as usize;
     let claims = Claims {
         sub: user_id.to_string(),
@@ -110,7 +114,10 @@ fn auth_error(status: StatusCode, message: &str) -> Response {
 impl FromRequestParts<AppState> for AuthUser {
     type Rejection = Response;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         let Some(token) = extract_token_from_parts(parts, true) else {
             return Err(auth_error(StatusCode::UNAUTHORIZED, "Unauthorized"));
         };
@@ -135,7 +142,10 @@ impl FromRequestParts<AppState> for AuthUser {
 impl FromRequestParts<AppState> for OptionalAuthUser {
     type Rejection = Response;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         if state.config.jwt_secret.is_empty() {
             return Ok(Self(None));
         }
@@ -175,7 +185,13 @@ mod tests {
     fn extracts_bearer_over_cookie() {
         let mut headers = HeaderMap::new();
         headers.insert(COOKIE, HeaderValue::from_static("other=1; jwt=from-cookie"));
-        headers.insert(AUTHORIZATION, HeaderValue::from_static("Bearer from-header"));
-        assert_eq!(extract_token_from_headers(&headers).as_deref(), Some("from-header"));
+        headers.insert(
+            AUTHORIZATION,
+            HeaderValue::from_static("Bearer from-header"),
+        );
+        assert_eq!(
+            extract_token_from_headers(&headers).as_deref(),
+            Some("from-header")
+        );
     }
 }

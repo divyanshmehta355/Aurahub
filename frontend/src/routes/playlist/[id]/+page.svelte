@@ -155,11 +155,17 @@
 	{:else if playlistQuery.isError || !playlistQuery.data}
 		<div class="max-w-lg border-y border-[var(--border)] py-8" role="alert">
 			<h2 class="text-base font-semibold text-[var(--danger)]">Playlist not found</h2>
-			<p class="mt-1 text-sm text-[var(--text-2)]">{playlistQuery.error?.message || 'Could not load playlist.'}</p>
-			<Button variant="outline" size="sm" class="mt-3" onclick={() => playlistQuery.refetch()}>Retry</Button>
+			<p class="mt-1 text-sm text-[var(--text-2)]">
+				{playlistQuery.error?.message || 'Could not load playlist.'}
+			</p>
+			<Button variant="outline" size="sm" class="mt-3" onclick={() => playlistQuery.refetch()}
+				>Retry</Button
+			>
 		</div>
 	{:else}
-		{@const isOwner = userState.user?.id === playlistQuery.data.ownerId || userState.user?.id === playlistQuery.data.userId}
+		{@const isOwner =
+			userState.user?.id === playlistQuery.data.ownerId ||
+			userState.user?.id === playlistQuery.data.userId}
 		{@const tmdbCover = !contentModeState.isAdult
 			? playlistQuery.data.tmdb?.backdropUrl || playlistQuery.data.tmdb?.posterUrl
 			: null}
@@ -169,11 +175,7 @@
 			<div class="space-y-4 lg:sticky lg:top-20 lg:self-start">
 				<div class="relative aspect-video w-full overflow-hidden rounded-[6px] bg-[var(--surface)]">
 					{#if coverUrl}
-						<img
-							src={coverUrl}
-							alt={playlistQuery.data.title}
-							class="h-full w-full object-cover"
-						/>
+						<img src={coverUrl} alt={playlistQuery.data.title} class="h-full w-full object-cover" />
 					{:else if playlistQuery.data.videos && playlistQuery.data.videos.length > 0}
 						<img
 							src={getFallbackThumbnailUrl(
@@ -193,11 +195,7 @@
 
 				{#if isEditing}
 					<div class="space-y-2">
-						<Input
-							type="text"
-							bind:value={editName}
-							disabled={updateTitleMutation.isPending}
-						/>
+						<Input type="text" bind:value={editName} disabled={updateTitleMutation.isPending} />
 						<div class="flex justify-end gap-1.5">
 							<Button
 								variant="outline"
@@ -219,7 +217,7 @@
 					</div>
 				{:else}
 					<div class="flex items-start justify-between gap-2">
-						<h1 class="min-w-0 text-xl font-semibold leading-snug text-[var(--text)]">
+						<h1 class="min-w-0 text-xl leading-snug font-semibold text-[var(--text)]">
 							{playlistQuery.data.title}
 						</h1>
 						{#if isOwner}
@@ -240,9 +238,13 @@
 				{/if}
 
 				<div class="text-xs text-[var(--text-2)]">
-					<p class="font-medium text-[var(--text)]">{playlistQuery.data.user?.username || 'Unknown'}</p>
+					<p class="font-medium text-[var(--text)]">
+						{playlistQuery.data.user?.username || 'Unknown'}
+					</p>
 					<p class="mt-0.5 tabular-nums">
-						{playlistQuery.data.videos?.length || 0} videos · {playlistQuery.data.isPublic ? 'Public' : 'Private'}
+						{playlistQuery.data.videos?.length || 0} videos · {playlistQuery.data.isPublic
+							? 'Public'
+							: 'Private'}
 					</p>
 				</div>
 
@@ -300,26 +302,44 @@
 					<div class="divide-y divide-[var(--border)] border-t border-[var(--border)]">
 						{#each playlistQuery.data.videos as video, i (video.id || video.fileId)}
 							{@const uname = video.uploader?.username || video.uploader_username || 'Unknown'}
-							{@const avatar = resolveAvatar(video.uploader?.avatar || video.uploader_avatar, uname)}
+							{@const avatar = resolveAvatar(
+								video.uploader?.avatar || video.uploader_avatar,
+								uname
+							)}
 							<div class="group flex min-w-0 items-center gap-2 py-3 sm:gap-3">
-								<span class="hidden w-5 shrink-0 text-center text-xs tabular-nums text-[var(--text-2)] sm:inline-block">{i + 1}</span>
+								<span
+									class="hidden w-5 shrink-0 text-center text-xs text-[var(--text-2)] tabular-nums sm:inline-block"
+									>{i + 1}</span
+								>
 								<a
 									href={`/watch/${video.fileId || video.id}?list=${playlistQuery.data.id}`}
 									class="flex min-w-0 flex-1 items-start gap-2.5 sm:gap-3"
 								>
 									<VideoThumbnail {video} class="aspect-video w-24 shrink-0 sm:w-40">
 										{#if video.duration}
-											<span class="absolute right-1 bottom-1 rounded-[6px] bg-[#121416]/85 px-1.5 py-0.5 text-xs font-medium leading-4 tabular-nums text-[#eceef0]">
+											<span
+												class="absolute right-1 bottom-1 rounded-[6px] bg-[#121416]/85 px-1.5 py-0.5 text-xs leading-4 font-medium text-[#eceef0] tabular-nums"
+											>
 												{formatDuration(video.duration)}
 											</span>
 										{/if}
 									</VideoThumbnail>
 									<div class="min-w-0 flex-1">
-										<h3 class="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)]" title={video.title}>
+										<h3
+											class="line-clamp-2 text-sm leading-snug font-semibold text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)]"
+											title={video.title}
+										>
 											{video.title}
 										</h3>
-										<div class="mt-1 flex items-center gap-1.5 text-xs tabular-nums text-[var(--text-2)]">
-											<img src={avatar} alt={uname} loading="lazy" class="h-4 w-4 shrink-0 rounded-full object-cover" />
+										<div
+											class="mt-1 flex items-center gap-1.5 text-xs text-[var(--text-2)] tabular-nums"
+										>
+											<img
+												src={avatar}
+												alt={uname}
+												loading="lazy"
+												class="h-4 w-4 shrink-0 rounded-full object-cover"
+											/>
 											<span class="truncate">{uname} · {video.views || 0} views</span>
 										</div>
 									</div>

@@ -143,7 +143,9 @@
 		}}
 		class="relative w-full"
 	>
-		<Search class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-2)]" />
+		<Search
+			class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-2)]"
+		/>
 		<input
 			type="search"
 			value={query}
@@ -154,12 +156,14 @@
 			}}
 			{placeholder}
 			aria-label={placeholder}
-			class="h-9 w-full rounded-[6px] border border-[var(--border)] bg-[var(--surface)] py-1.5 pr-9 pl-9 text-sm text-[var(--text)] placeholder:text-[var(--text-2)] transition-colors duration-150 focus:border-[var(--accent)] focus:bg-[var(--bg)] focus:outline-none"
+			class="h-9 w-full rounded-[6px] border border-[var(--border)] bg-[var(--surface)] py-1.5 pr-9 pl-9 text-sm text-[var(--text)] transition-colors duration-150 placeholder:text-[var(--text-2)] focus:border-[var(--accent)] focus:bg-[var(--bg)] focus:outline-none"
 			autocomplete="off"
 			spellcheck="false"
 		/>
 		{#if !query}
-			<span class="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-1.5 text-xs leading-5 text-[var(--text-2)] sm:inline-flex">
+			<span
+				class="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-1.5 text-xs leading-5 text-[var(--text-2)] sm:inline-flex"
+			>
 				/
 			</span>
 		{/if}
@@ -173,14 +177,19 @@
 			<!-- Video suggestions -->
 			{#if videos.length > 0}
 				<div class="p-1.5">
-					<div class="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[var(--text-2)]">
+					<div
+						class="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[var(--text-2)]"
+					>
 						<Film class="h-3.5 w-3.5" />
 						<span>Videos</span>
 					</div>
 					{#each videos as video, idx}
 						<button
 							type="button"
-							class="flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-[var(--surface)] {selectedIndex === idx ? 'bg-[var(--surface)] text-[var(--accent)]' : 'text-[var(--text)]'}"
+							class="flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-[var(--surface)] {selectedIndex ===
+							idx
+								? 'bg-[var(--surface)] text-[var(--accent)]'
+								: 'text-[var(--text)]'}"
 							onclick={() => {
 								goto(`/watch/${video.fileId || video.id}`);
 								closeDropdown();
@@ -190,7 +199,7 @@
 							<div class="min-w-0 flex-1">
 								<p class="truncate text-sm font-medium">{video.title}</p>
 								{#if video.uploader_username || video.category}
-									<span class="truncate block text-xs text-[var(--text-2)]">
+									<span class="block truncate text-xs text-[var(--text-2)]">
 										{[video.uploader_username, video.category].filter(Boolean).join(' · ')}
 									</span>
 								{/if}
@@ -203,7 +212,9 @@
 			<!-- User suggestions -->
 			{#if users.length > 0}
 				<div class="border-t border-[var(--border)] p-1.5">
-					<div class="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[var(--text-2)]">
+					<div
+						class="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[var(--text-2)]"
+					>
 						<UserIcon class="h-3.5 w-3.5" />
 						<span>Channels</span>
 					</div>
@@ -211,7 +222,10 @@
 						{@const userIdx = videos.length + idx}
 						<button
 							type="button"
-							class="flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-[var(--surface)] {selectedIndex === userIdx ? 'bg-[var(--surface)] text-[var(--accent)]' : 'text-[var(--text)]'}"
+							class="flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-[var(--surface)] {selectedIndex ===
+							userIdx
+								? 'bg-[var(--surface)] text-[var(--accent)]'
+								: 'text-[var(--text)]'}"
 							onclick={() => {
 								goto(`/profile/${user.username}`);
 								closeDropdown();
@@ -236,7 +250,10 @@
 				<div class="border-t border-[var(--border)] p-1.5">
 					<button
 						type="button"
-						class="flex w-full cursor-pointer items-center justify-between rounded-[6px] px-2.5 py-2 text-left text-xs font-medium transition-colors duration-150 hover:bg-[var(--surface)] {selectedIndex === searchRowIdx ? 'bg-[var(--surface)] text-[var(--accent)]' : 'text-[var(--text)]'}"
+						class="flex w-full cursor-pointer items-center justify-between rounded-[6px] px-2.5 py-2 text-left text-xs font-medium transition-colors duration-150 hover:bg-[var(--surface)] {selectedIndex ===
+						searchRowIdx
+							? 'bg-[var(--surface)] text-[var(--accent)]'
+							: 'text-[var(--text)]'}"
 						onclick={submitSearch}
 					>
 						<span class="flex items-center gap-2 truncate">

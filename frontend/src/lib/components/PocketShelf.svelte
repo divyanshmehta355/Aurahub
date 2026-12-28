@@ -119,11 +119,13 @@
 			class="flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-[6px] border border-slate-border/80 bg-[var(--surface)] text-[var(--text)]"
 			transition:scale={{ duration: 200, start: 0.95 }}
 		>
-			<div class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-border/60 bg-[var(--bg)] px-4 py-3.5 sm:px-6 sm:py-4">
+			<div
+				class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-border/60 bg-[var(--bg)] px-4 py-3.5 sm:px-6 sm:py-4"
+			>
 				<h2 class="text-lg font-semibold tracking-tight text-[var(--text)]">Save to playlist</h2>
 				<button
 					onclick={() => (isOpen = false)}
-					class="text-[var(--text-2)] hover:bg-slate-elevated hover:text-soft-ivory -mr-2 rounded-[6px] p-2 transition-colors"
+					class="-mr-2 rounded-[6px] p-2 text-[var(--text-2)] transition-colors hover:bg-slate-elevated hover:text-soft-ivory"
 				>
 					<X class="h-4 w-4" />
 				</button>
@@ -148,23 +150,23 @@
 										class={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border transition-all ${containsVideo[playlist.id] ? 'border-aura-lavender bg-aura-lavender' : 'border-slate-border/80 group-hover:border-aura-lavender/60'}`}
 									>
 										{#if containsVideo[playlist.id]}
-											<Check class="text-[var(--accent-fg)] h-3.5 w-3.5 stroke-[3]" />
+											<Check class="h-3.5 w-3.5 stroke-[3] text-[var(--accent-fg)]" />
 										{/if}
 									</div>
-									<span class="min-w-0 flex-1 truncate font-medium text-sm text-[var(--text)]"
+									<span class="min-w-0 flex-1 truncate text-sm font-medium text-[var(--text)]"
 										>{playlist.title}</span
 									>
 								</div>
 
 								{#if savingStatus[playlist.id] === 'saving'}
-									<Loader2 class="text-[var(--text-2)] h-4 w-4 animate-spin" />
+									<Loader2 class="h-4 w-4 animate-spin text-[var(--text-2)]" />
 								{:else if savingStatus[playlist.id] === 'error'}
 									<span class="text-xs font-medium text-rose-400">Failed</span>
 								{/if}
 							</button>
 						{:else}
 							<div class="flex flex-col items-center py-6 text-center text-[var(--text-2)]">
-								<ListVideo class="mb-2 h-8 w-8 opacity-40 text-[var(--text-2)]" />
+								<ListVideo class="mb-2 h-8 w-8 text-[var(--text-2)] opacity-40" />
 								<p class="text-xs">You don't have any playlists yet.</p>
 							</div>
 						{/each}
@@ -184,13 +186,13 @@
 						type="text"
 						bind:value={newPlaylistTitle}
 						placeholder="New playlist name..."
-						class="min-w-0 flex-1 rounded-[6px] border border-slate-border/80 bg-[var(--bg)] px-3 py-2 text-xs sm:px-4 sm:text-sm text-[var(--text)] placeholder:text-muted-silver/50 transition-shadow focus:ring-2 focus:ring-aura-lavender focus:outline-none"
+						class="min-w-0 flex-1 rounded-[6px] border border-slate-border/80 bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] transition-shadow placeholder:text-muted-silver/50 focus:ring-2 focus:ring-aura-lavender focus:outline-none sm:px-4 sm:text-sm"
 						required
 					/>
 					<button
 						type="submit"
 						disabled={isCreating || !newPlaylistTitle.trim()}
-						class="flex shrink-0 items-center gap-1.5 rounded-[6px] bg-[var(--accent)] px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--accent-fg)] transition-colors hover:bg-aura-lavender/90 disabled:opacity-50"
+						class="flex shrink-0 items-center gap-1.5 rounded-[6px] bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-fg)] transition-colors hover:bg-aura-lavender/90 disabled:opacity-50 sm:text-sm"
 					>
 						{#if isCreating}
 							<Loader2 class="h-4 w-4 animate-spin" />

@@ -99,14 +99,18 @@ pub struct ToggleKillSwitchRequest {
 /// Verifies against PostgreSQL that the caller is a real administrator.
 async fn require_admin(state: &AppState, auth: &AuthUser) -> Result<(), Response> {
     let Some(db) = &state.db else {
-        return Err(json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable"));
+        return Err(json_msg(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Database unavailable",
+        ));
     };
-    let is_admin = sqlx::query_scalar::<_, Option<bool>>("SELECT is_admin FROM users WHERE id = $1")
-        .bind(auth.user_id)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten();
+    let is_admin =
+        sqlx::query_scalar::<_, Option<bool>>("SELECT is_admin FROM users WHERE id = $1")
+            .bind(auth.user_id)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten();
     match is_admin {
         Some(Some(true)) => Ok(()),
         Some(_) => Err(json_msg(
@@ -125,7 +129,9 @@ pub async fn stats(State(state): State<AppState>, auth: AuthUser) -> Response {
     if let Err(resp) = require_admin(&state, &auth).await {
         return resp;
     }
-    let db = state.db.as_ref().unwrap();
+    let Some(db) = &state.db else {
+        return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
+    };
     let cutoff_7d = Utc::now() - Duration::days(7);
     let cutoff_28d = Utc::now() - Duration::days(28);
 
@@ -161,12 +167,11 @@ pub async fn stats(State(state): State<AppState>, auth: AuthUser) -> Response {
         .fetch_one(db)
         .await
         .unwrap_or(0);
-    let likes: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM user_activities WHERE interaction_type = 'like'",
-    )
-    .fetch_one(db)
-    .await
-    .unwrap_or(0);
+    let likes: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM user_activities WHERE interaction_type = 'like'")
+            .fetch_one(db)
+            .await
+            .unwrap_or(0);
     let playlists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM playlists")
         .fetch_one(db)
         .await
@@ -214,16 +219,17 @@ pub async fn list_videos(
     if let Err(resp) = require_admin(&state, &auth).await {
         return resp;
     }
-    let db = state.db.as_ref().unwrap();
+    let Some(db) = &state.db else {
+        return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
+    };
     let (page, limit) = page_limit(q.page, q.limit, 15, 100);
     let offset = (page - 1) * limit;
 
-    let kw = q
-        .q
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| format!("%{s}%"));
+    let kw =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| format!("%{s}%"));
     let adult: Option<bool> = match q.adult.as_deref() {
         Some("true") => Some(true),
         Some("false") => Some(false),
@@ -343,7 +349,9 @@ pub async fn update_video(
     let Ok(Json(req)) = payload else {
         return json_msg(StatusCode::BAD_REQUEST, "Invalid request body");
     };
-    let db = state.db.as_ref().unwrap();
+    let Some(db) = &state.db else {
+        return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
+    };
     let parsed_uuid = Uuid::parse_str(&id_str).ok();
 
     let found = sqlx::query_as::<_, (Uuid, String)>(
@@ -420,13 +428,14 @@ pub async fn update_video(
     };
 
     if let Some(os) = &state.opensearch {
-        let uploader_username = sqlx::query_scalar::<_, String>("SELECT username FROM users WHERE id = $1")
-            .bind(u.11)
-            .fetch_optional(db)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        let uploader_username =
+            sqlx::query_scalar::<_, String>("SELECT username FROM users WHERE id = $1")
+                .bind(u.11)
+                .fetch_optional(db)
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default();
         let _ = os
             .index_video(&VideoDocument {
                 id: u.0.to_string(),
@@ -475,7 +484,9 @@ pub async fn delete_video(
     if let Err(resp) = require_admin(&state, &auth).await {
         return resp;
     }
-    let db = state.db.as_ref().unwrap();
+    let Some(db) = &state.db else {
+        return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
+    };
     let parsed_uuid = Uuid::parse_str(&id_str).ok();
 
     let found = sqlx::query_as::<_, (Uuid, String)>(
@@ -530,15 +541,16 @@ pub async fn list_users(
     if let Err(resp) = require_admin(&state, &auth).await {
         return resp;
     }
-    let db = state.db.as_ref().unwrap();
+    let Some(db) = &state.db else {
+        return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
+    };
     let (page, limit) = page_limit(q.page, q.limit, 20, 100);
     let offset = (page - 1) * limit;
-    let kw = q
-        .q
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| format!("%{s}%"));
+    let kw =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| format!("%{s}%"));
 
     let total: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM users WHERE ($1::text IS NULL OR username ILIKE $1 OR email ILIKE $1)",
@@ -611,7 +623,9 @@ pub async fn update_user_role(
     let Ok(Json(req)) = payload else {
         return json_msg(StatusCode::BAD_REQUEST, "Invalid request body");
     };
-    let db = state.db.as_ref().unwrap();
+    let Some(db) = &state.db else {
+        return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
+    };
     if sqlx::query("UPDATE users SET is_admin = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2")
         .bind(req.is_admin)
         .bind(uid)
@@ -650,7 +664,9 @@ pub async fn delete_user(
             "Cannot delete your own administrator account",
         );
     }
-    let db = state.db.as_ref().unwrap();
+    let Some(db) = &state.db else {
+        return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
+    };
     let user_videos: Vec<(Uuid, String)> =
         sqlx::query_as("SELECT id, file_id FROM videos WHERE uploader_id = $1")
             .bind(uid)
@@ -728,8 +744,11 @@ pub async fn trigger_refresh_cycle(
     }
     let days = q.days.filter(|&d| d > 0).unwrap_or(28);
     let limit = q.limit.filter(|&l| l > 0).unwrap_or(25);
-    tracing::info!("[Admin] Manual re-upload cycle triggered (older than {days} days, limit {limit})");
-    match run_auto_refresh_cycle(&state, std::time::Duration::from_secs(days * 86_400), limit).await {
+    tracing::info!(
+        "[Admin] Manual re-upload cycle triggered (older than {days} days, limit {limit})"
+    );
+    match run_auto_refresh_cycle(&state, std::time::Duration::from_secs(days * 86_400), limit).await
+    {
         Ok(refreshed) => Json(json!({
             "message": format!("Auto-refresh cycle completed. {refreshed} video(s) processed."),
             "refreshed": refreshed,
@@ -752,7 +771,9 @@ pub async fn get_kill_switches(State(state): State<AppState>, auth: AuthUser) ->
     if let Err(resp) = require_admin(&state, &auth).await {
         return resp;
     }
-    let db = state.db.as_ref().unwrap();
+    let Some(db) = &state.db else {
+        return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
+    };
     let rows = sqlx::query_as::<_, (String, String, Option<DateTime<Utc>>, Option<Uuid>)>(
         "SELECT key, value, updated_at, updated_by FROM system_settings",
     )
@@ -771,7 +792,11 @@ pub async fn get_kill_switches(State(state): State<AppState>, auth: AuthUser) ->
                 *ts,
                 by.map(|u| u.to_string()).unwrap_or_default(),
             ),
-            None => (is_kill_switch_active(&state, key).await, None, String::new()),
+            None => (
+                is_kill_switch_active(&state, key).await,
+                None,
+                String::new(),
+            ),
         };
         let obj = json!({
             "key": key,
@@ -944,7 +969,10 @@ pub async fn wipe_all_data(
     let valkey_report = match &state.cache {
         Some(cache) => {
             let mut conn = cache.clone();
-            match redis::cmd("FLUSHALL").query_async::<String>(&mut conn).await {
+            match redis::cmd("FLUSHALL")
+                .query_async::<String>(&mut conn)
+                .await
+            {
                 Ok(_) => json!({ "status": "ok" }),
                 Err(err) => json!({ "status": "error", "error": err.to_string() }),
             }
@@ -952,9 +980,14 @@ pub async fn wipe_all_data(
         None => json!({ "status": "disabled" }),
     };
 
-    let has_error = [&kafka_report, &postgres_report, &opensearch_report, &valkey_report]
-        .iter()
-        .any(|r| r["status"] == "error");
+    let has_error = [
+        &kafka_report,
+        &postgres_report,
+        &opensearch_report,
+        &valkey_report,
+    ]
+    .iter()
+    .any(|r| r["status"] == "error");
 
     let status = if has_error {
         StatusCode::MULTI_STATUS
@@ -1051,7 +1084,8 @@ pub async fn forager_pause(
     let Ok(Json(req)) = payload else {
         return json_msg(StatusCode::BAD_REQUEST, "Invalid request body");
     };
-    if let Err(err) = set_kill_switch(&state, SWITCH_FORAGER_PAUSED, req.paused, auth.user_id).await {
+    if let Err(err) = set_kill_switch(&state, SWITCH_FORAGER_PAUSED, req.paused, auth.user_id).await
+    {
         return json_msg(
             StatusCode::INTERNAL_SERVER_ERROR,
             &format!("Failed to update Forager pause state: {err}"),

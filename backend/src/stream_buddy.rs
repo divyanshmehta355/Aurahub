@@ -123,7 +123,11 @@ pub async fn poll_remote_upload(
             return Err(format!(
                 "remote upload {remote_id} polling timed out after {}s (last status: {})",
                 started.elapsed().as_secs(),
-                if last_status.is_empty() { "unknown" } else { &last_status }
+                if last_status.is_empty() {
+                    "unknown"
+                } else {
+                    &last_status
+                }
             ));
         }
         tokio::time::sleep(Duration::from_secs(60)).await;
@@ -202,9 +206,7 @@ pub async fn poll_remote_upload(
                     .as_str()
                     .filter(|s| !s.is_empty())
                     .unwrap_or("remote download failed on upstream server");
-                tracing::warn!(
-                    "[RemoteUpload] {remote_id} failed after {elapsed_secs}s: {msg}"
-                );
+                tracing::warn!("[RemoteUpload] {remote_id} failed after {elapsed_secs}s: {msg}");
                 return Err(format!("remote upload {remote_id} failed: {msg}"));
             }
             other => {
@@ -375,7 +377,11 @@ pub fn eval_robotlink_expr(expr: &str) -> Option<String> {
                     .get(1)
                     .and_then(|s| s.parse::<usize>().ok())
                     .unwrap_or_else(|| part.chars().count());
-                part = part.chars().skip(start).take(end.saturating_sub(start)).collect();
+                part = part
+                    .chars()
+                    .skip(start)
+                    .take(end.saturating_sub(start))
+                    .collect();
                 i += consumed_ws + ".substring(".len() + close + 1;
             } else {
                 break;
@@ -422,13 +428,9 @@ pub async fn upload_image(image: &[u8], api_key: &str) -> Result<String, (u16, S
 
 /// Fetches a video thumbnail from the Aura worker (`GET /fs/files/thumbnail/:file_id`).
 pub async fn fetch_aura_thumbnail(file_id: &str) -> Option<String> {
-    let body = request_aura_api(
-        Method::GET,
-        &format!("/fs/files/thumbnail/{file_id}"),
-        &[],
-    )
-    .await
-    .ok()?;
+    let body = request_aura_api(Method::GET, &format!("/fs/files/thumbnail/{file_id}"), &[])
+        .await
+        .ok()?;
     let json: Value = serde_json::from_slice(&body).ok()?;
     json["thumbnail_url"]
         .as_str()
@@ -462,7 +464,8 @@ pub async fn validate_public_video_url(raw_url: &str) -> Result<(), String> {
     if trimmed.is_empty() {
         return Err("video URL is required".to_string());
     }
-    let parsed = reqwest::Url::parse(trimmed).map_err(|_| "invalid video URL format".to_string())?;
+    let parsed =
+        reqwest::Url::parse(trimmed).map_err(|_| "invalid video URL format".to_string())?;
     if !matches!(parsed.scheme(), "http" | "https") {
         return Err("only HTTP and HTTPS URLs are permitted".to_string());
     }
@@ -477,8 +480,11 @@ pub async fn validate_public_video_url(raw_url: &str) -> Result<(), String> {
         if is_prohibited_ip(ip) {
             return Err("private and local network targets are prohibited".to_string());
         }
-    } else if let Ok(Ok(addrs)) =
-        tokio::time::timeout(Duration::from_secs(2), tokio::net::lookup_host((host.as_str(), 80))).await
+    } else if let Ok(Ok(addrs)) = tokio::time::timeout(
+        Duration::from_secs(2),
+        tokio::net::lookup_host((host.as_str(), 80)),
+    )
+    .await
     {
         for addr in addrs {
             if is_prohibited_ip(addr.ip()) {
@@ -499,7 +505,9 @@ mod tests {
             "upstream upload service returned error (status 403 Forbidden): Rate Limit exceeded"
         ));
         assert!(is_rate_limit_error("status 429 Too Many Requests"));
-        assert!(!is_rate_limit_error("upstream error (status 502 Bad Gateway)"));
+        assert!(!is_rate_limit_error(
+            "upstream error (status 502 Bad Gateway)"
+        ));
     }
 
     #[test]
@@ -514,10 +522,30 @@ mod tests {
 
     #[tokio::test]
     async fn blocks_private_and_local_urls() {
-        assert!(validate_public_video_url("http://127.0.0.1/a.mp4").await.is_err());
-        assert!(validate_public_video_url("http://localhost:8080/x").await.is_err());
-        assert!(validate_public_video_url("http://169.254.169.254/latest").await.is_err());
-        assert!(validate_public_video_url("ftp://example.com/a.mp4").await.is_err());
-        assert!(validate_public_video_url("https://example.com/video.mp4").await.is_ok());
+        assert!(
+            validate_public_video_url("http://127.0.0.1/a.mp4")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_public_video_url("http://localhost:8080/x")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_public_video_url("http://169.254.169.254/latest")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_public_video_url("ftp://example.com/a.mp4")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_public_video_url("https://example.com/video.mp4")
+                .await
+                .is_ok()
+        );
     }
 }

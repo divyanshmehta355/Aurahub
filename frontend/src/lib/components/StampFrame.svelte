@@ -21,7 +21,9 @@
 	let isFetching = $state(false);
 	let useFallback = $state(false);
 
-	let imageUrl = $derived(useFallback ? fallbackUrl : video.thumbnailUrl || fetchedUrl || fallbackUrl);
+	let imageUrl = $derived(
+		useFallback ? fallbackUrl : video.thumbnailUrl || fetchedUrl || fallbackUrl
+	);
 
 	$effect(() => {
 		const videoId = video.id || video.fileId;

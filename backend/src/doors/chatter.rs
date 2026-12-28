@@ -114,7 +114,10 @@ pub async fn list_comments(
             let comments: Vec<_> = list.into_iter().map(format_comment).collect();
             Json(json!({ "comments": comments })).into_response()
         }
-        Err(_) => json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to fetch comments"),
+        Err(_) => json_msg(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to fetch comments",
+        ),
     }
 }
 
@@ -348,12 +351,11 @@ pub async fn delete_comment(
         return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
     };
 
-    let row = sqlx::query_as::<_, (Uuid, Uuid)>(
-        "SELECT author_id, video_id FROM comments WHERE id = $1",
-    )
-    .bind(comment_id)
-    .fetch_optional(db)
-    .await;
+    let row =
+        sqlx::query_as::<_, (Uuid, Uuid)>("SELECT author_id, video_id FROM comments WHERE id = $1")
+            .bind(comment_id)
+            .fetch_optional(db)
+            .await;
     let Ok(Some((author_id, video_id))) = row else {
         return json_msg(StatusCode::NOT_FOUND, "Comment not found");
     };

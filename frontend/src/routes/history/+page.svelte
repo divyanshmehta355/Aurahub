@@ -85,7 +85,12 @@
 			<p class="mt-0.5 text-xs text-[var(--text-2)]">Videos you have watched</p>
 		</div>
 		{#if historyQuery.data && historyQuery.data.length > 0}
-			<Button variant="outline" size="sm" onclick={handleClearAll} disabled={clearHistoryMutation.isPending}>
+			<Button
+				variant="outline"
+				size="sm"
+				onclick={handleClearAll}
+				disabled={clearHistoryMutation.isPending}
+			>
 				Clear all
 			</Button>
 		{/if}
@@ -107,7 +112,9 @@
 		<div class="max-w-lg border-y border-[var(--border)] py-8" role="alert">
 			<h2 class="text-base font-semibold text-[var(--danger)]">Could not load history</h2>
 			<p class="mt-1 text-sm text-[var(--text-2)]">{historyQuery.error.message}</p>
-			<Button variant="outline" size="sm" class="mt-3" onclick={() => historyQuery.refetch()}>Retry</Button>
+			<Button variant="outline" size="sm" class="mt-3" onclick={() => historyQuery.refetch()}
+				>Retry</Button
+			>
 		</div>
 	{:else if !historyQuery.data || historyQuery.data.length === 0}
 		<div class="max-w-lg border-y border-[var(--border)] py-8">
@@ -130,17 +137,24 @@
 					</VideoThumbnail>
 					<div class="relative min-w-0 flex-1 pr-9">
 						<h3
-							class="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)] sm:text-base"
+							class="line-clamp-2 text-sm leading-snug font-semibold text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)] sm:text-base"
 							title={video.title}
 						>
 							{video.title}
 						</h3>
 						<div class="mt-1 flex items-center gap-2 text-xs text-[var(--text-2)]">
-							<img src={avatar} alt={uname} loading="lazy" class="h-5 w-5 shrink-0 rounded-full object-cover" />
+							<img
+								src={avatar}
+								alt={uname}
+								loading="lazy"
+								class="h-5 w-5 shrink-0 rounded-full object-cover"
+							/>
 							<span class="truncate">{uname}</span>
 						</div>
-						<p class="mt-0.5 text-xs tabular-nums text-[var(--text-2)]">
-							{formatViews(video.views)} views · Watched {formatTimeAgo(item.watchedAt || item.watched_at)}
+						<p class="mt-0.5 text-xs text-[var(--text-2)] tabular-nums">
+							{formatViews(video.views)} views · Watched {formatTimeAgo(
+								item.watchedAt || item.watched_at
+							)}
 						</p>
 						{#if video.description}
 							<p class="mt-1.5 line-clamp-2 text-xs text-[var(--text-2)]">{video.description}</p>

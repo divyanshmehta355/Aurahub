@@ -103,9 +103,7 @@
 				await queryClient.cancelQueries({ queryKey: ['comments', activeVideoId] });
 				const previous = queryClient.getQueryData(['comments', activeVideoId]);
 				queryClient.setQueryData(['comments', activeVideoId], (old: any) =>
-					Array.isArray(old)
-						? old.filter((c: any) => (c.id || c._id) !== commentId)
-						: old
+					Array.isArray(old) ? old.filter((c: any) => (c.id || c._id) !== commentId) : old
 				);
 				return { previous };
 			},
@@ -173,7 +171,7 @@
 <section class="mt-6 border-t border-[var(--border)] pt-5" aria-label="Comments">
 	<div class="mb-4 flex items-center gap-2">
 		<h2 class="text-base font-semibold text-[var(--text)]">Comments</h2>
-		<span class="text-xs tabular-nums text-[var(--text-2)]">{commentsQuery.data?.length || 0}</span>
+		<span class="text-xs text-[var(--text-2)] tabular-nums">{commentsQuery.data?.length || 0}</span>
 	</div>
 
 	<!-- Post comment box -->
@@ -227,7 +225,8 @@
 			<p class="py-4 text-sm text-[var(--text-2)]">No comments yet.</p>
 		{:else if commentsQuery.data}
 			{#each commentsQuery.data as comment (comment.id || comment._id)}
-				{@const isUploader = (comment.user?.username || comment.author?.username) === uploaderUsername}
+				{@const isUploader =
+					(comment.user?.username || comment.author?.username) === uploaderUsername}
 				<div class="group flex items-start gap-3 py-3">
 					<img
 						src={resolveAvatar(
@@ -244,11 +243,13 @@
 									{comment.user?.username || comment.author?.username || 'User'}
 								</span>
 								{#if isUploader}
-									<span class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-2)]">
+									<span
+										class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-2)]"
+									>
 										Creator
 									</span>
 								{/if}
-								<span class="tabular-nums text-[var(--text-2)]">
+								<span class="text-[var(--text-2)] tabular-nums">
 									{formatTimeAgo(comment.createdAt || comment.created_at)}
 								</span>
 							</div>
@@ -257,7 +258,7 @@
 									type="button"
 									onclick={() => handleDeleteComment(comment.id || comment._id)}
 									disabled={deleteCommentMutation.isPending}
-									class="cursor-pointer rounded-[6px] p-1 text-[var(--text-2)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[var(--surface)] hover:text-[var(--danger)]"
+									class="cursor-pointer rounded-[6px] p-1 text-[var(--text-2)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 hover:bg-[var(--surface)] hover:text-[var(--danger)] focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
 									title="Delete comment"
 									aria-label="Delete comment"
 								>
@@ -265,7 +266,7 @@
 								</button>
 							{/if}
 						</div>
-						<p class="whitespace-pre-line text-sm leading-relaxed text-[var(--text)] break-words">
+						<p class="text-sm leading-relaxed break-words whitespace-pre-line text-[var(--text)]">
 							{comment.content || comment.text}
 						</p>
 					</div>

@@ -76,7 +76,7 @@
 			{/if}
 		</h1>
 		{#if queryStr && searchQuery.data}
-			<p class="mt-0.5 text-xs tabular-nums text-[var(--text-2)]">
+			<p class="mt-0.5 text-xs text-[var(--text-2)] tabular-nums">
 				{searchQuery.data.videos?.length || 0} matching videos
 			</p>
 		{/if}
@@ -127,18 +127,24 @@
 					<VideoThumbnail {video} class="aspect-video w-full shrink-0 sm:w-64">
 						<WatchLaterButton videoId={video.id} />
 						{#if video.duration}
-							<span class="absolute right-1.5 bottom-1.5 rounded-[6px] bg-[#121416]/85 px-1.5 py-0.5 text-xs font-medium leading-4 tabular-nums text-[#eceef0]">
+							<span
+								class="absolute right-1.5 bottom-1.5 rounded-[6px] bg-[#121416]/85 px-1.5 py-0.5 text-xs leading-4 font-medium text-[#eceef0] tabular-nums"
+							>
 								{formatDuration(video.duration)}
 							</span>
 						{/if}
 					</VideoThumbnail>
 
 					<div class="flex min-w-0 flex-1 flex-col gap-1">
-						<h2 class="line-clamp-2 text-base font-semibold leading-snug text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)]">
+						<h2
+							class="line-clamp-2 text-base leading-snug font-semibold text-[var(--text)] transition-colors duration-150 group-hover:text-[var(--accent)]"
+						>
 							{video.title}
 						</h2>
-						<p class="text-xs tabular-nums text-[var(--text-2)]">
-							{formatViews(video.views)} views · {formatTimeAgo(video.createdAt || video.created_at)}
+						<p class="text-xs text-[var(--text-2)] tabular-nums">
+							{formatViews(video.views)} views · {formatTimeAgo(
+								video.createdAt || video.created_at
+							)}
 						</p>
 						<div class="mt-1 flex items-center gap-2 text-xs text-[var(--text-2)]">
 							<img

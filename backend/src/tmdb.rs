@@ -216,7 +216,9 @@ fn parse_season_episode(token: &str) -> Option<(i32, Option<i32>)> {
     // S01E02 / S1E2 / S01
     if bytes.first() == Some(&b's') {
         let rest = &lower[1..];
-        let s_end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+        let s_end = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
         if (1..=2).contains(&s_end) {
             let s: i32 = rest[..s_end].parse().ok()?;
             let after_s = &rest[s_end..];
@@ -311,7 +313,12 @@ pub fn parse_release_title(raw: &str) -> ParsedTitle {
             break;
         }
 
-        if !query_parts.is_empty() && matches!(lower.as_str(), "series" | "show" | "tv" | "miniseries" | "anime") {
+        if !query_parts.is_empty()
+            && matches!(
+                lower.as_str(),
+                "series" | "show" | "tv" | "miniseries" | "anime"
+            )
+        {
             explicit_hint = Some("tv");
             break;
         }
@@ -339,8 +346,10 @@ pub fn parse_release_title(raw: &str) -> ParsedTitle {
                 // Scan remaining tokens for explicit TV/movie hints (e.g. "Harry Potter (2026) TV Series").
                 for rest in &tokens[idx + 1..] {
                     let rl = rest.to_ascii_lowercase();
-                    if matches!(rl.as_str(), "series" | "show" | "tv" | "miniseries" | "anime" | "season")
-                        || parse_season_episode(rest).is_some()
+                    if matches!(
+                        rl.as_str(),
+                        "series" | "show" | "tv" | "miniseries" | "anime" | "season"
+                    ) || parse_season_episode(rest).is_some()
                     {
                         explicit_hint = Some("tv");
                         if rl == "season"
@@ -495,8 +504,7 @@ async fn search_candidates(
     let mut candidates = extract_candidates(&val, parsed.media_hint);
     let target = normalize_cmp(&parsed.query);
     let has_exact_match = candidates.iter().any(|c| {
-        normalize_cmp(&c.title) == target
-            && (parsed.year.is_none() || c.year == parsed.year)
+        normalize_cmp(&c.title) == target && (parsed.year.is_none() || c.year == parsed.year)
     });
 
     // For ambiguous/year-only queries (e.g. "Harry Potter" or "Harry Potter (2026)"),
@@ -726,7 +734,8 @@ async fn ensure_metadata_cached(
                 .collect()
         })
         .unwrap_or_default();
-    let cast_json = serde_json::to_string(&Value::Array(cast_items)).unwrap_or_else(|_| "[]".to_string());
+    let cast_json =
+        serde_json::to_string(&Value::Array(cast_items)).unwrap_or_else(|_| "[]".to_string());
 
     sqlx::query(
         "INSERT INTO tmdb_metadata (
@@ -1530,13 +1539,19 @@ pub fn spawn_enrich_playlist(state: AppState, playlist_id: Uuid, title: String) 
 }
 
 /// Bulk backfills pending (or all when `force=true`) videos and playlists.
-pub async fn run_backfill(state: &AppState, limit: i64, force: bool) -> Result<BackfillSummary, String> {
+pub async fn run_backfill(
+    state: &AppState,
+    limit: i64,
+    force: bool,
+) -> Result<BackfillSummary, String> {
     let mut summary = BackfillSummary {
         configured: state.config.tmdb_configured(),
         ..Default::default()
     };
     if !summary.configured {
-        return Err("TMDB credentials are not configured (set TMDB_READ_TOKEN or TMDB_API_KEY)".to_string());
+        return Err(
+            "TMDB credentials are not configured (set TMDB_READ_TOKEN or TMDB_API_KEY)".to_string(),
+        );
     }
     let Some(db) = &state.db else {
         return Err("Database unavailable".to_string());
@@ -1723,7 +1738,14 @@ mod tests {
     #[test]
     fn formats_canonical_tv_and_movie_titles() {
         assert_eq!(
-            format_canonical_title("tv", "Harry Potter", Some("2026-01-01"), Some(1), Some(1), Some("The Boy Who Lived")),
+            format_canonical_title(
+                "tv",
+                "Harry Potter",
+                Some("2026-01-01"),
+                Some(1),
+                Some(1),
+                Some("The Boy Who Lived")
+            ),
             "Harry Potter S01E01 - The Boy Who Lived"
         );
         assert_eq!(
@@ -1731,7 +1753,14 @@ mod tests {
             "Harry Potter S01E02"
         );
         assert_eq!(
-            format_canonical_title("tv", "Breaking Bad", Some("2008-01-20"), Some(2), None, None),
+            format_canonical_title(
+                "tv",
+                "Breaking Bad",
+                Some("2008-01-20"),
+                Some(2),
+                None,
+                None
+            ),
             "Breaking Bad (Season 2)"
         );
         assert_eq!(
@@ -1758,7 +1787,11 @@ mod tests {
 
     #[test]
     fn builds_deduplicated_lowercase_tmdb_tags() {
-        let genres = vec!["Drama".to_string(), "Fantasy".to_string(), "drama".to_string()];
+        let genres = vec![
+            "Drama".to_string(),
+            "Fantasy".to_string(),
+            "drama".to_string(),
+        ];
         let tags = build_tmdb_tags("tv", Some("2026-03-01"), &genres, Some(1));
         assert_eq!(tags, vec!["tv", "drama", "fantasy", "2026", "season 1"]);
     }

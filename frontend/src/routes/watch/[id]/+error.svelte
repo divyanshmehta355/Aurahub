@@ -8,7 +8,9 @@
 </svelte:head>
 
 <div class="mx-auto flex max-w-lg flex-col items-start gap-3 border-y border-[var(--border)] py-12">
-	<span class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-xs font-medium tabular-nums text-[var(--danger)]">
+	<span
+		class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-xs font-medium text-[var(--danger)] tabular-nums"
+	>
 		Error {page.status}
 	</span>
 	<h1 class="text-xl font-semibold tracking-tight text-[var(--text)]">
@@ -29,8 +31,6 @@
 	<div class="mt-2 flex flex-wrap gap-2">
 		<Button size="sm" href="/">Back to home</Button>
 		<Button variant="outline" size="sm" href="/search">Search videos</Button>
-		<Button variant="outline" size="sm" onclick={() => window.location.reload()}>
-			Retry
-		</Button>
+		<Button variant="outline" size="sm" onclick={() => window.location.reload()}>Retry</Button>
 	</div>
 </div>

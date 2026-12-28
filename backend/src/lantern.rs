@@ -131,7 +131,12 @@ pub struct Lantern {
 
 impl Lantern {
     /// Parses `raw_url` (supporting inline `user:pass@host`) and returns `None` if unconfigured.
-    pub fn from_config(raw_url: &str, username: &str, password: &str, insecure: bool) -> Option<Self> {
+    pub fn from_config(
+        raw_url: &str,
+        username: &str,
+        password: &str,
+        insecure: bool,
+    ) -> Option<Self> {
         let trimmed = raw_url.trim();
         if trimmed.is_empty() {
             info!("[OpenSearch] No cluster URL configured. Operating in standby mode.");
@@ -237,7 +242,10 @@ impl Lantern {
         } else {
             let status = resp.status();
             let text = resp.text().await.unwrap_or_default();
-            warn!("[OpenSearch] index_video {} failed ({status}): {text}", doc.id);
+            warn!(
+                "[OpenSearch] index_video {} failed ({status}): {text}",
+                doc.id
+            );
             Err(format!("HTTP {status}: {text}"))
         }
     }
@@ -246,7 +254,10 @@ impl Lantern {
         if video_id.is_empty() {
             return Ok(());
         }
-        let url = format!("{}/{INDEX_VIDEOS}/_doc/{video_id}?refresh=wait_for", self.base_url);
+        let url = format!(
+            "{}/{INDEX_VIDEOS}/_doc/{video_id}?refresh=wait_for",
+            self.base_url
+        );
         let resp = self
             .auth(self.client.delete(url))
             .send()
@@ -341,7 +352,10 @@ impl Lantern {
         });
 
         let resp = self
-            .auth(self.client.post(format!("{}/{INDEX_VIDEOS}/_search", self.base_url)))
+            .auth(
+                self.client
+                    .post(format!("{}/{INDEX_VIDEOS}/_search", self.base_url)),
+            )
             .json(&body)
             .send()
             .await
@@ -395,7 +409,10 @@ impl Lantern {
         });
 
         let resp = self
-            .auth(self.client.post(format!("{}/{INDEX_VIDEOS}/_search", self.base_url)))
+            .auth(
+                self.client
+                    .post(format!("{}/{INDEX_VIDEOS}/_search", self.base_url)),
+            )
             .json(&body)
             .send()
             .await

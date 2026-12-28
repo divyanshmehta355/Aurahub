@@ -221,7 +221,12 @@ pub async fn upload_chunk(
     };
 
     let form = Form::new().part("file", Part::bytes(file_data).file_name(safe_name));
-    let Ok(resp) = upload_client().post(target_url).multipart(form).send().await else {
+    let Ok(resp) = upload_client()
+        .post(target_url)
+        .multipart(form)
+        .send()
+        .await
+    else {
         return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to upload");
     };
     if !resp.status().is_success() {
@@ -369,15 +374,13 @@ pub async fn create_record(
         )
         .await;
         if matches!(res, Ok(Ok(true)))
-            && let Ok(Some((t, d, th, tg))) = sqlx::query_as::<
-                _,
-                (String, Option<String>, Option<String>, Option<Vec<String>>),
-            >(
-                "SELECT title, description, thumbnail_url, tags FROM videos WHERE id = $1",
-            )
-            .bind(vid)
-            .fetch_optional(db)
-            .await
+            && let Ok(Some((t, d, th, tg))) =
+                sqlx::query_as::<_, (String, Option<String>, Option<String>, Option<Vec<String>>)>(
+                    "SELECT title, description, thumbnail_url, tags FROM videos WHERE id = $1",
+                )
+                .bind(vid)
+                .fetch_optional(db)
+                .await
         {
             enriched_title = t;
             enriched_desc = d.unwrap_or(enriched_desc);
@@ -515,11 +518,10 @@ pub async fn remote_upload_start(
 
 /// `GET /api/videos/remote-upload/status`
 pub async fn remote_upload_status(Query(q): Query<RemoteStatusQuery>) -> Response {
-    let remote_id = q
-        .id
-        .filter(|s| !s.is_empty())
-        .or_else(|| q.ids.filter(|s| !s.is_empty()))
-        .unwrap_or_default();
+    let remote_id =
+        q.id.filter(|s| !s.is_empty())
+            .or_else(|| q.ids.filter(|s| !s.is_empty()))
+            .unwrap_or_default();
     if remote_id.is_empty() {
         return json_msg(StatusCode::BAD_REQUEST, "Remote ID is required.");
     }

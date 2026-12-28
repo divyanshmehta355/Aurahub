@@ -93,7 +93,7 @@
 						if (exists) return old;
 						return {
 							notifications: [data.notification, ...old.notifications],
-							unreadCount: data.unreadCount ?? ((old.unreadCount || 0) + 1)
+							unreadCount: data.unreadCount ?? (old.unreadCount || 0) + 1
 						};
 					});
 					showRealtimeToast(data.notification);
@@ -340,7 +340,7 @@
 		<Bell class="h-4 w-4" />
 		{#if unreadCount > 0}
 			<span
-				class="absolute top-1 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-semibold tabular-nums text-[var(--accent-fg)]"
+				class="absolute top-1 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-semibold text-[var(--accent-fg)] tabular-nums"
 			>
 				{unreadCount > 9 ? '9+' : unreadCount}
 			</span>
@@ -353,11 +353,13 @@
 			class="fixed top-14 right-2 left-2 z-50 mt-1.5 overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--bg)] text-[var(--text)] sm:absolute sm:top-full sm:right-0 sm:left-auto sm:w-96"
 		>
 			<!-- Header -->
-			<div class="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
+			<div
+				class="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
+			>
 				<div class="flex items-center gap-2">
 					<h3 class="text-sm font-semibold text-[var(--text)]">Notifications</h3>
 					{#if unreadCount > 0}
-						<span class="text-xs font-medium tabular-nums text-[var(--text-2)]">
+						<span class="text-xs font-medium text-[var(--text-2)] tabular-nums">
 							{unreadCount} unread
 						</span>
 					{/if}
@@ -396,7 +398,8 @@
 				<button
 					type="button"
 					onclick={() => (activeFilter = 'all')}
-					class="cursor-pointer border-b-2 px-2.5 py-2 tabular-nums transition-colors duration-150 {activeFilter === 'all'
+					class="cursor-pointer border-b-2 px-2.5 py-2 tabular-nums transition-colors duration-150 {activeFilter ===
+					'all'
 						? 'border-[var(--accent)] font-semibold text-[var(--text)]'
 						: 'border-transparent text-[var(--text-2)] hover:text-[var(--text)]'}"
 				>
@@ -405,7 +408,8 @@
 				<button
 					type="button"
 					onclick={() => (activeFilter = 'unread')}
-					class="cursor-pointer border-b-2 px-2.5 py-2 tabular-nums transition-colors duration-150 {activeFilter === 'unread'
+					class="cursor-pointer border-b-2 px-2.5 py-2 tabular-nums transition-colors duration-150 {activeFilter ===
+					'unread'
 						? 'border-[var(--accent)] font-semibold text-[var(--text)]'
 						: 'border-transparent text-[var(--text-2)] hover:text-[var(--text)]'}"
 				>
@@ -441,7 +445,9 @@
 								}
 							}}
 							onclick={() => handleNotificationClick(n)}
-							class="group flex cursor-pointer items-start gap-2.5 p-3 transition-colors duration-150 hover:bg-[var(--surface)] {n.isRead ? '' : 'bg-[var(--surface)]/50'}"
+							class="group flex cursor-pointer items-start gap-2.5 p-3 transition-colors duration-150 hover:bg-[var(--surface)] {n.isRead
+								? ''
+								: 'bg-[var(--surface)]/50'}"
 						>
 							<img
 								src={resolveAvatar(n.sender?.avatar, n.sender?.username || 'user')}
@@ -471,7 +477,9 @@
 									<p class="mt-0.5 line-clamp-1 text-xs text-[var(--text-2)]">{n.video.title}</p>
 								{/if}
 
-								<div class="mt-1 flex items-center gap-1.5 text-xs tabular-nums text-[var(--text-2)]">
+								<div
+									class="mt-1 flex items-center gap-1.5 text-xs text-[var(--text-2)] tabular-nums"
+								>
 									<span>{formatTimeAgo(n.createdAt)}</span>
 									{#if !n.isRead}
 										<span class="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"></span>
@@ -490,7 +498,7 @@
 								<button
 									type="button"
 									onclick={(e) => handleDeleteNotification(e, n.id)}
-									class="cursor-pointer rounded-[6px] p-1 text-[var(--text-2)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[var(--hover)] hover:text-[var(--danger)]"
+									class="cursor-pointer rounded-[6px] p-1 text-[var(--text-2)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 hover:bg-[var(--hover)] hover:text-[var(--danger)] focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
 									title="Dismiss"
 									aria-label="Dismiss notification"
 								>

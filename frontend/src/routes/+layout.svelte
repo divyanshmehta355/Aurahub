@@ -114,8 +114,9 @@
 
 		contentModeState.init();
 
-		const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } })
-			.connection;
+		const conn = (
+			navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+		).connection;
 		if (conn?.saveData || conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g') {
 			document.body.dataset.sveltekitPreloadData = 'off';
 		} else if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
@@ -233,7 +234,9 @@
 	<div class="flex min-h-[100dvh] flex-col bg-[var(--bg)] pb-14 text-[var(--text)] md:pb-0">
 		<!-- System status banners (quiet, monochrome, sentence case) -->
 		{#if systemStatus?.maintenance_mode || systemStatus?.maintenanceMode}
-			<div class="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-center text-xs text-[var(--text)]">
+			<div
+				class="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-center text-xs text-[var(--text)]"
+			>
 				<span class="font-semibold">Maintenance mode.</span>
 				<span>Public changes are temporarily paused.</span>
 				{#if userState.user?.isAdmin}
@@ -241,7 +244,9 @@
 				{/if}
 			</div>
 		{:else if systemStatus?.freeze_streaming || systemStatus?.freezeStreaming}
-			<div class="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-center text-xs text-[var(--text)]">
+			<div
+				class="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-center text-xs text-[var(--text)]"
+			>
 				<span class="font-semibold">Playback paused.</span>
 				<span>Video streaming is temporarily suspended.</span>
 				{#if userState.user?.isAdmin}
@@ -249,14 +254,18 @@
 				{/if}
 			</div>
 		{:else if systemStatus?.freeze_uploads || systemStatus?.freezeUploads}
-			<div class="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-center text-xs text-[var(--text)]">
+			<div
+				class="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-center text-xs text-[var(--text)]"
+			>
 				<span class="font-semibold">Uploads paused.</span>
 				<span>Browsing and watching remain available.</span>
 			</div>
 		{/if}
 
 		<!-- Top bar: search is the widest element -->
-		<header class="sticky top-0 z-50 h-14 w-full border-b border-[var(--border)] bg-[var(--bg)] [view-transition-name:site-header]">
+		<header
+			class="sticky top-0 z-50 h-14 w-full border-b border-[var(--border)] bg-[var(--bg)] [view-transition-name:site-header]"
+		>
 			<div class="flex h-full items-center gap-2 px-3 sm:gap-3 sm:px-4">
 				{#if isMobileSearchOpen}
 					<div class="flex w-full items-center gap-2 md:hidden">
@@ -409,7 +418,7 @@
 			</div>
 		</header>
 
-		<div class="relative flex flex-1 min-w-0">
+		<div class="relative flex min-w-0 flex-1">
 			<!-- Mobile sidebar backdrop -->
 			{#if isSidebarOpen}
 				<button
@@ -430,61 +439,147 @@
 					aria-label="Primary navigation"
 					class="flex flex-col gap-1 p-2 {isSidebarCollapsed ? 'lg:items-center lg:px-1' : ''}"
 				>
-					<a href="/" onclick={() => (isSidebarOpen = false)} class={navLinkClass('/')} title="Home" aria-current={isActive('/') ? 'page' : undefined}>
+					<a
+						href="/"
+						onclick={() => (isSidebarOpen = false)}
+						class={navLinkClass('/')}
+						title="Home"
+						aria-current={isActive('/') ? 'page' : undefined}
+					>
 						<Home class={iconClass('/')} />
 						<span class={isSidebarCollapsed ? 'lg:hidden' : ''}>Home</span>
 					</a>
-					<a href="/shorts" data-sveltekit-preload-data="off" onclick={() => (isSidebarOpen = false)} class={navLinkClass('/shorts')} title="Shorts" aria-current={isActive('/shorts') ? 'page' : undefined}>
+					<a
+						href="/shorts"
+						data-sveltekit-preload-data="off"
+						onclick={() => (isSidebarOpen = false)}
+						class={navLinkClass('/shorts')}
+						title="Shorts"
+						aria-current={isActive('/shorts') ? 'page' : undefined}
+					>
 						<Smartphone class={iconClass('/shorts')} />
 						<span class={isSidebarCollapsed ? 'lg:hidden' : ''}>Shorts</span>
 					</a>
 
 					{#if userState.isLoaded && userState.user}
-						<a href="/subscriptions" onclick={() => (isSidebarOpen = false)} class={navLinkClass('/subscriptions')} title="Subscriptions" aria-current={isActive('/subscriptions') ? 'page' : undefined}>
+						<a
+							href="/subscriptions"
+							onclick={() => (isSidebarOpen = false)}
+							class={navLinkClass('/subscriptions')}
+							title="Subscriptions"
+							aria-current={isActive('/subscriptions') ? 'page' : undefined}
+						>
 							<PlaySquare class={iconClass('/subscriptions')} />
 							<span class={isSidebarCollapsed ? 'lg:hidden' : ''}>Subscriptions</span>
 						</a>
 
 						<div class="my-2 h-px w-full bg-[var(--border)]"></div>
-						<div class="px-2.5 pt-1 pb-0.5 text-xs font-medium text-[var(--text-2)] {isSidebarCollapsed ? 'lg:hidden' : ''}">Library</div>
+						<div
+							class="px-2.5 pt-1 pb-0.5 text-xs font-medium text-[var(--text-2)] {isSidebarCollapsed
+								? 'lg:hidden'
+								: ''}"
+						>
+							Library
+						</div>
 
-						<a href="/notifications" onclick={() => (isSidebarOpen = false)} class={navLinkClass('/notifications')} title="Notifications" aria-current={isActive('/notifications') ? 'page' : undefined}>
+						<a
+							href="/notifications"
+							onclick={() => (isSidebarOpen = false)}
+							class={navLinkClass('/notifications')}
+							title="Notifications"
+							aria-current={isActive('/notifications') ? 'page' : undefined}
+						>
 							<Bell class={iconClass('/notifications')} />
 							<span class={isSidebarCollapsed ? 'lg:hidden' : ''}>Notifications</span>
 						</a>
-						<a href="/history" onclick={() => (isSidebarOpen = false)} class={navLinkClass('/history')} title="History" aria-current={isActive('/history') ? 'page' : undefined}>
+						<a
+							href="/history"
+							onclick={() => (isSidebarOpen = false)}
+							class={navLinkClass('/history')}
+							title="History"
+							aria-current={isActive('/history') ? 'page' : undefined}
+						>
 							<Clock class={iconClass('/history')} />
 							<span class={isSidebarCollapsed ? 'lg:hidden' : ''}>History</span>
 						</a>
-						<a href="/watch-later" onclick={() => (isSidebarOpen = false)} class={navLinkClass('/watch-later')} title="Watch later" aria-current={isActive('/watch-later') ? 'page' : undefined}>
+						<a
+							href="/watch-later"
+							onclick={() => (isSidebarOpen = false)}
+							class={navLinkClass('/watch-later')}
+							title="Watch later"
+							aria-current={isActive('/watch-later') ? 'page' : undefined}
+						>
 							<Bookmark class={iconClass('/watch-later')} />
 							<span class={isSidebarCollapsed ? 'lg:hidden' : ''}>Watch later</span>
 						</a>
-						<a href="/my-playlists" onclick={() => (isSidebarOpen = false)} class={navLinkClass('/my-playlists')} title="Playlists" aria-current={isActive('/my-playlists') || isActive('/playlist') ? 'page' : undefined}>
+						<a
+							href="/my-playlists"
+							onclick={() => (isSidebarOpen = false)}
+							class={navLinkClass('/my-playlists')}
+							title="Playlists"
+							aria-current={isActive('/my-playlists') || isActive('/playlist') ? 'page' : undefined}
+						>
 							<ListVideo class={iconClass('/my-playlists')} />
 							<span class={isSidebarCollapsed ? 'lg:hidden' : ''}>Playlists</span>
 						</a>
 
 						<div class="my-2 h-px w-full bg-[var(--border)]"></div>
-						<div class="px-2.5 pt-1 pb-0.5 text-xs font-medium text-[var(--text-2)] {isSidebarCollapsed ? 'lg:hidden' : ''}">Creator</div>
+						<div
+							class="px-2.5 pt-1 pb-0.5 text-xs font-medium text-[var(--text-2)] {isSidebarCollapsed
+								? 'lg:hidden'
+								: ''}"
+						>
+							Creator
+						</div>
 
-						<a href="/dashboard" data-sveltekit-preload-data="off" onclick={() => (isSidebarOpen = false)} class={navLinkClass('/dashboard')} title="Dashboard" aria-current={isActive('/dashboard') ? 'page' : undefined}>
+						<a
+							href="/dashboard"
+							data-sveltekit-preload-data="off"
+							onclick={() => (isSidebarOpen = false)}
+							class={navLinkClass('/dashboard')}
+							title="Dashboard"
+							aria-current={isActive('/dashboard') ? 'page' : undefined}
+						>
 							<Video class={iconClass('/dashboard')} />
 							<span class={isSidebarCollapsed ? 'lg:hidden' : ''}>Dashboard</span>
 						</a>
-						<a href="/analytics" data-sveltekit-preload-data="off" onclick={() => (isSidebarOpen = false)} class={navLinkClass('/analytics')} title="Analytics" aria-current={isActive('/analytics') ? 'page' : undefined}>
+						<a
+							href="/analytics"
+							data-sveltekit-preload-data="off"
+							onclick={() => (isSidebarOpen = false)}
+							class={navLinkClass('/analytics')}
+							title="Analytics"
+							aria-current={isActive('/analytics') ? 'page' : undefined}
+						>
 							<BarChart2 class={iconClass('/analytics')} />
 							<span class={isSidebarCollapsed ? 'lg:hidden' : ''}>Analytics</span>
 						</a>
-						<a href="/profile" onclick={() => (isSidebarOpen = false)} class={navLinkClass('/profile')} title="Settings" aria-current={currentPath === '/profile' ? 'page' : undefined}>
-							<Settings class={currentPath === '/profile' ? 'h-[18px] w-[18px] shrink-0 text-[var(--accent)]' : 'h-[18px] w-[18px] shrink-0 text-[var(--text-2)]'} />
+						<a
+							href="/profile"
+							onclick={() => (isSidebarOpen = false)}
+							class={navLinkClass('/profile')}
+							title="Settings"
+							aria-current={currentPath === '/profile' ? 'page' : undefined}
+						>
+							<Settings
+								class={currentPath === '/profile'
+									? 'h-[18px] w-[18px] shrink-0 text-[var(--accent)]'
+									: 'h-[18px] w-[18px] shrink-0 text-[var(--text-2)]'}
+							/>
 							<span class={isSidebarCollapsed ? 'lg:hidden' : ''}>Settings</span>
 						</a>
 					{/if}
 
 					{#if userState.isLoaded && userState.user?.isAdmin}
 						<div class="my-2 h-px w-full bg-[var(--border)]"></div>
-						<a href="/admin" data-sveltekit-preload-data="off" onclick={() => (isSidebarOpen = false)} class={navLinkClass('/admin')} title="Admin" aria-current={isActive('/admin') ? 'page' : undefined}>
+						<a
+							href="/admin"
+							data-sveltekit-preload-data="off"
+							onclick={() => (isSidebarOpen = false)}
+							class={navLinkClass('/admin')}
+							title="Admin"
+							aria-current={isActive('/admin') ? 'page' : undefined}
+						>
 							<Shield class={iconClass('/admin')} />
 							<span class={isSidebarCollapsed ? 'lg:hidden' : ''}>Admin</span>
 						</a>
@@ -505,26 +600,55 @@
 			aria-label="Mobile navigation"
 			class="fixed right-0 bottom-0 left-0 z-50 flex h-14 items-center justify-around border-t border-[var(--border)] bg-[var(--bg)] px-1 text-xs md:hidden"
 		>
-			<a href="/" class="flex flex-col items-center gap-0.5 px-2 py-1 {isActive('/') ? 'font-medium text-[var(--accent)]' : 'text-[var(--text-2)]'}">
+			<a
+				href="/"
+				class="flex flex-col items-center gap-0.5 px-2 py-1 {isActive('/')
+					? 'font-medium text-[var(--accent)]'
+					: 'text-[var(--text-2)]'}"
+			>
 				<Home class="h-[18px] w-[18px]" />
 				<span>Home</span>
 			</a>
-			<a href="/shorts" data-sveltekit-preload-data="off" class="flex flex-col items-center gap-0.5 px-2 py-1 {isActive('/shorts') ? 'font-medium text-[var(--accent)]' : 'text-[var(--text-2)]'}">
+			<a
+				href="/shorts"
+				data-sveltekit-preload-data="off"
+				class="flex flex-col items-center gap-0.5 px-2 py-1 {isActive('/shorts')
+					? 'font-medium text-[var(--accent)]'
+					: 'text-[var(--text-2)]'}"
+			>
 				<Smartphone class="h-[18px] w-[18px]" />
 				<span>Shorts</span>
 			</a>
 			{#if userState.isLoaded && userState.user}
-				<a href="/upload" data-sveltekit-preload-data="off" class="flex flex-col items-center gap-0.5 px-2 py-1 {isActive('/upload') ? 'font-medium text-[var(--accent)]' : 'text-[var(--text-2)]'}">
+				<a
+					href="/upload"
+					data-sveltekit-preload-data="off"
+					class="flex flex-col items-center gap-0.5 px-2 py-1 {isActive('/upload')
+						? 'font-medium text-[var(--accent)]'
+						: 'text-[var(--text-2)]'}"
+				>
 					<Plus class="h-[18px] w-[18px]" />
 					<span>Upload</span>
 				</a>
-				<a href="/subscriptions" class="flex flex-col items-center gap-0.5 px-2 py-1 {isActive('/subscriptions') ? 'font-medium text-[var(--accent)]' : 'text-[var(--text-2)]'}">
+				<a
+					href="/subscriptions"
+					class="flex flex-col items-center gap-0.5 px-2 py-1 {isActive('/subscriptions')
+						? 'font-medium text-[var(--accent)]'
+						: 'text-[var(--text-2)]'}"
+				>
 					<PlaySquare class="h-[18px] w-[18px]" />
 					<span>Subs</span>
 				</a>
 			{/if}
 			{#if userState.isLoaded && userState.user}
-				<a href="/profile/{userState.user.username}" class="flex flex-col items-center gap-0.5 px-2 py-1 {isActive(`/profile/${userState.user.username}`) ? 'font-medium text-[var(--accent)]' : 'text-[var(--text-2)]'}">
+				<a
+					href="/profile/{userState.user.username}"
+					class="flex flex-col items-center gap-0.5 px-2 py-1 {isActive(
+						`/profile/${userState.user.username}`
+					)
+						? 'font-medium text-[var(--accent)]'
+						: 'text-[var(--text-2)]'}"
+				>
 					<img
 						src={resolveAvatar(userState.user.avatar, userState.user.username)}
 						alt={userState.user.username}
@@ -533,7 +657,12 @@
 					<span>You</span>
 				</a>
 			{:else}
-				<a href="/login" class="flex flex-col items-center gap-0.5 px-2 py-1 {isActive('/login') ? 'font-medium text-[var(--accent)]' : 'text-[var(--text-2)]'}">
+				<a
+					href="/login"
+					class="flex flex-col items-center gap-0.5 px-2 py-1 {isActive('/login')
+						? 'font-medium text-[var(--accent)]'
+						: 'text-[var(--text-2)]'}"
+				>
 					<User class="h-[18px] w-[18px]" />
 					<span>Sign in</span>
 				</a>
@@ -543,7 +672,12 @@
 
 	<MiniPlayerHost />
 	<AdultConsentModal
-		bind:isOpen={() => isConsentModalOpen, (open) => { if (!open) closeConsentModal(); }}
+		bind:isOpen={
+			() => isConsentModalOpen,
+			(open) => {
+				if (!open) closeConsentModal();
+			}
+		}
 		onConsent={onConsentConfirmed}
 	/>
 </QueryClientProvider>

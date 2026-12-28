@@ -243,14 +243,21 @@
 			} catch (batchErr: any) {
 				const msg = String(batchErr?.message || '');
 				// Only fall back to browser pool if Kafka endpoint itself is unavailable before any chunk queued.
-				if (!enqueuedAny && (msg.includes('503') || msg.includes('not configured') || msg.includes('404'))) {
-					console.warn('Kafka batch endpoint unavailable, falling back to parallel worker pool:', batchErr);
+				if (
+					!enqueuedAny &&
+					(msg.includes('503') || msg.includes('not configured') || msg.includes('404'))
+				) {
+					console.warn(
+						'Kafka batch endpoint unavailable, falling back to parallel worker pool:',
+						batchErr
+					);
 					batchUnavailable = true;
 					break;
 				}
 				chunk.forEach((item) => {
 					item.status = 'error';
-					item.error = msg || 'Failed to enqueue chunk (check server before retrying to avoid duplicates).';
+					item.error =
+						msg || 'Failed to enqueue chunk (check server before retrying to avoid duplicates).';
 				});
 			}
 		}
@@ -262,7 +269,9 @@
 
 		// 2. Parallel Worker Pool Fallback (Concurrency = 3)
 		const CONCURRENCY_LIMIT = 3;
-		const queue = items.filter((i) => i.title.trim() && i.videoUrl.trim() && i.status !== 'completed');
+		const queue = items.filter(
+			(i) => i.title.trim() && i.videoUrl.trim() && i.status !== 'completed'
+		);
 
 		async function worker() {
 			while (queue.length > 0 && !abortFlag) {
@@ -272,9 +281,8 @@
 			}
 		}
 
-		const workers = Array.from(
-			{ length: Math.min(CONCURRENCY_LIMIT, queue.length) },
-			() => worker()
+		const workers = Array.from({ length: Math.min(CONCURRENCY_LIMIT, queue.length) }, () =>
+			worker()
 		);
 
 		await Promise.all(workers);
@@ -336,7 +344,9 @@
 
 					if (urlStr) {
 						rows.push({
-							id: (entry.id ? String(entry.id) : Date.now().toString()) + Math.random().toString(36).substring(5),
+							id:
+								(entry.id ? String(entry.id) : Date.now().toString()) +
+								Math.random().toString(36).substring(5),
 							title: finalTitle,
 							videoUrl: urlStr,
 							status: 'idle',
@@ -358,12 +368,20 @@
 				}
 				return { items: rows, count: rows.length, error: '', format: 'json' };
 			} catch (e: any) {
-				return { items: [], count: 0, error: e.message || 'Invalid JSON syntax', format: 'invalid_json' };
+				return {
+					items: [],
+					count: 0,
+					error: e.message || 'Invalid JSON syntax',
+					format: 'invalid_json'
+				};
 			}
 		}
 
 		// Fallback text parser (for line-by-line URLs if pasted)
-		const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+		const lines = text
+			.split(/\r?\n/)
+			.map((l) => l.trim())
+			.filter(Boolean);
 		const fallbackRows: any[] = [];
 		lines.forEach((line) => {
 			const urlMatches = [...line.matchAll(/https?:\/\/[^\s,;<>"']+/gi)];
@@ -375,7 +393,12 @@
 					return;
 				}
 				const titlePrefix =
-					index === 0 ? line.slice(0, match.index).replace(/\s*(?:-|,|\|)\s*$/, '').trim() : '';
+					index === 0
+						? line
+								.slice(0, match.index)
+								.replace(/\s*(?:-|,|\|)\s*$/, '')
+								.trim()
+						: '';
 				let parsedTitle = titlePrefix || extractTitle(parsedUrl) || 'Untitled Video';
 				if (cleanTitlePrefix) {
 					parsedTitle = parsedTitle.replace(/^download\s*[:\-\s]*/i, '').trim();
@@ -429,9 +452,9 @@
 
 <div class="space-y-6">
 	<!-- Settings -->
-	<div class="bg-muted/20 space-y-4 rounded-[6px] border p-4 sm:p-6">
+	<div class="space-y-4 rounded-[6px] border bg-muted/20 p-4 sm:p-6">
 		<h3 class="flex items-center gap-2 text-lg font-semibold">
-			<ListVideo class="text-muted-foreground h-5 w-5" /> Shared Playlist Settings
+			<ListVideo class="h-5 w-5 text-muted-foreground" /> Shared Playlist Settings
 		</h3>
 
 		<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -479,7 +502,7 @@
 						type="checkbox"
 						bind:checked={isAdult}
 						disabled={isRunning}
-						class="border-input h-4 w-4 rounded text-primary focus:ring-primary"
+						class="h-4 w-4 rounded border-input text-primary focus:ring-primary"
 					/>
 					Contains Adult Content
 				</label>
@@ -495,7 +518,7 @@
 					bind:value={newPlaylistTitle}
 					disabled={isRunning}
 					placeholder="e.g. Next.js Masterclass"
-					class="bg-muted/50 h-10 w-full rounded-md border px-3 text-sm focus:ring-primary"
+					class="h-10 w-full rounded-md border bg-muted/50 px-3 text-sm focus:ring-primary"
 				/>
 			</div>
 		{/if}
@@ -506,12 +529,14 @@
 		<div class="flex flex-wrap items-end justify-between gap-2">
 			<div>
 				<h3 class="text-lg font-semibold">Video Queue ({items.length})</h3>
-				<p class="text-muted-foreground text-xs">Enter video Title and Remote URLs, or import in bulk via JSON.</p>
+				<p class="text-xs text-muted-foreground">
+					Enter video Title and Remote URLs, or import in bulk via JSON.
+				</p>
 			</div>
 			<button
 				onclick={() => (showPasteModal = true)}
 				disabled={isRunning}
-				class="bg-secondary text-secondary-foreground hover:bg-secondary/80 inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors disabled:opacity-50"
+				class="inline-flex h-8 items-center gap-1.5 rounded-md bg-secondary px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:bg-secondary/80 disabled:opacity-50"
 			>
 				<FileJson class="h-3.5 w-3.5" />
 				Import JSON Batch
@@ -521,17 +546,21 @@
 		<div class="max-h-[50vh] space-y-3 overflow-y-auto pr-1">
 			{#each items as item, i (item.id)}
 				<div
-					class="bg-card relative rounded-[6px] border p-4 {currentProcessingIndex === i ? 'bg-muted/30 ring-2 ring-primary/20' : item.status === 'completed' ? 'border-green-500/30 bg-green-500/5' : ''}"
+					class="relative rounded-[6px] border bg-card p-4 {currentProcessingIndex === i
+						? 'bg-muted/30 ring-2 ring-primary/20'
+						: item.status === 'completed'
+							? 'border-green-500/30 bg-green-500/5'
+							: ''}"
 				>
 					<div class="mb-3 flex items-center justify-between">
 						<div class="flex items-center gap-2">
 							<span
-								class="bg-muted text-muted-foreground rounded-[6px] px-2 py-1 text-xs font-semibold"
+								class="rounded-[6px] bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground"
 								>Video #{i + 1}</span
 							>
 							{#if (item as any).quality}
 								<span
-									class="bg-primary/15 text-primary rounded-[6px] px-2 py-0.5 text-[11px] font-semibold"
+									class="rounded-[6px] bg-primary/15 px-2 py-0.5 text-[11px] font-semibold text-primary"
 									>{(item as any).quality}</span
 								>
 							{/if}
@@ -539,9 +568,9 @@
 
 						<div class="flex items-center gap-2">
 							{#if item.status === 'idle'}
-								<span class="text-muted-foreground text-[11px] font-medium">Ready</span>
+								<span class="text-[11px] font-medium text-muted-foreground">Ready</span>
 							{:else if item.status === 'queuing'}
-								<span class="text-muted-foreground flex items-center gap-1 text-[11px] font-medium"
+								<span class="flex items-center gap-1 text-[11px] font-medium text-muted-foreground"
 									><div class="h-2 w-2 animate-spin rounded-full border border-current"></div>
 									Queuing...</span
 								>
@@ -569,7 +598,7 @@
 							{#if !isRunning && items.length > 1}
 								<button
 									onclick={() => removeRow(item.id)}
-									class="text-muted-foreground p-1 transition-colors hover:text-red-500"
+									class="p-1 text-muted-foreground transition-colors hover:text-red-500"
 									title="Remove"><Trash2 class="h-4 w-4" /></button
 								>
 							{/if}
@@ -595,7 +624,7 @@
 					</div>
 
 					{#if currentProcessingIndex === i && item.status === 'downloading'}
-						<div class="bg-secondary mt-3 h-1.5 w-full overflow-hidden rounded-[6px]">
+						<div class="mt-3 h-1.5 w-full overflow-hidden rounded-[6px] bg-secondary">
 							<div
 								class="h-full bg-primary transition-all duration-150"
 								style="width: {item.progress}%"
@@ -612,7 +641,7 @@
 		{#if !isRunning}
 			<button
 				onclick={addRow}
-				class="hover:bg-muted/50 text-muted-foreground flex h-10 w-full items-center justify-center gap-2 rounded-[6px] border-2 border-dashed text-sm font-semibold transition-colors"
+				class="flex h-10 w-full items-center justify-center gap-2 rounded-[6px] border-2 border-dashed text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted/50"
 			>
 				<Plus class="h-4 w-4" /> Add Another Video
 			</button>
@@ -620,18 +649,18 @@
 	</div>
 
 	{#if isRunning}
-		<div class="bg-muted/50 space-y-2 rounded-[6px] border p-4">
+		<div class="space-y-2 rounded-[6px] border bg-muted/50 p-4">
 			<div class="flex justify-between text-xs font-semibold">
 				<span>Overall Progress</span>
 				<span>{completedCount} / {validCount} ({overallPercent}%)</span>
 			</div>
-			<div class="bg-secondary h-2.5 w-full overflow-hidden rounded-[6px]">
+			<div class="h-2.5 w-full overflow-hidden rounded-[6px] bg-secondary">
 				<div
 					class="h-full bg-primary transition-all duration-150"
 					style="width: {overallPercent}%"
 				></div>
 			</div>
-			<p class="text-muted-foreground text-center text-xs">
+			<p class="text-center text-xs text-muted-foreground">
 				Processing... please keep this tab open.
 			</p>
 		</div>
@@ -665,7 +694,7 @@
 			<button
 				onclick={startUpload}
 				disabled={validCount === 0}
-				class="text-primary-foreground flex h-12 w-full items-center justify-center gap-2 rounded-[6px] bg-primary font-semibold transition-colors hover:bg-primary/90 disabled:opacity-50"
+				class="flex h-12 w-full items-center justify-center gap-2 rounded-[6px] bg-primary font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
 			>
 				<Play class="h-4 w-4 fill-current" /> Start Playlist Upload {validCount > 0
 					? `(${validCount})`
@@ -682,16 +711,18 @@
 		aria-modal="true"
 	>
 		<div
-			class="bg-card animate-in fade-in zoom-in-95 flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-[6px] border duration-150"
+			class="animate-in fade-in zoom-in-95 flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-[6px] border bg-card duration-150"
 		>
 			<div class="flex items-center justify-between gap-3 border-b px-4 py-3.5 sm:px-6 sm:py-4">
 				<div class="flex items-center gap-2.5">
-					<div class="flex h-9 w-9 items-center justify-center rounded-[6px] bg-primary/10 text-primary">
+					<div
+						class="flex h-9 w-9 items-center justify-center rounded-[6px] bg-primary/10 text-primary"
+					>
 						<FileJson class="h-5 w-5" />
 					</div>
 					<div>
 						<h3 class="text-lg font-semibold">Import Videos from JSON</h3>
-						<p class="text-muted-foreground text-xs">
+						<p class="text-xs text-muted-foreground">
 							Maps <code>movieTitle</code> &rarr; Title and <code>downloadLink</code> &rarr; Video URL.
 						</p>
 					</div>
@@ -699,7 +730,7 @@
 				<button
 					type="button"
 					onclick={() => (showPasteModal = false)}
-					class="text-muted-foreground hover:text-foreground rounded-md p-1 transition-colors"
+					class="rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
 				>
 					<X class="h-5 w-5" />
 				</button>
@@ -718,18 +749,20 @@
 					<button
 						type="button"
 						onclick={() => jsonFileInput?.click()}
-						class="hover:bg-muted/80 text-foreground inline-flex h-8 items-center gap-1.5 rounded-md border bg-muted/40 px-3 text-xs font-semibold transition-colors"
+						class="inline-flex h-8 items-center gap-1.5 rounded-md border bg-muted/40 px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted/80"
 					>
 						<UploadCloud class="h-3.5 w-3.5" />
 						Upload .json File
 					</button>
 
 					<div class="flex items-center gap-4">
-						<label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground select-none">
+						<label
+							class="flex cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground select-none"
+						>
 							<input
 								type="checkbox"
 								bind:checked={cleanTitlePrefix}
-								class="border-input h-3.5 w-3.5 rounded text-primary focus:ring-primary"
+								class="h-3.5 w-3.5 rounded border-input text-primary focus:ring-primary"
 							/>
 							<span>Clean "Download" prefix</span>
 						</label>
@@ -738,7 +771,7 @@
 							<button
 								type="button"
 								onclick={() => (rawPastedText = '')}
-								class="text-muted-foreground hover:text-destructive text-xs font-medium transition-colors"
+								class="text-xs font-medium text-muted-foreground transition-colors hover:text-destructive"
 							>
 								Clear
 							</button>
@@ -752,30 +785,40 @@
 						rows="9"
 						bind:value={rawPastedText}
 						placeholder={`[\n  {\n    "movieTitle": "Download VisionQuest S01E01 1080p...",\n    "downloadLink": "https://pixeldrain.dev/u/negn6f",\n    "qualitySelected": "1080p"\n  }\n]`}
-						class="bg-muted/40 custom-scrollbar w-full resize-none rounded-[6px] border p-3.5 font-mono text-xs leading-relaxed outline-none focus:ring-2 focus:ring-primary/20"
+						class="custom-scrollbar w-full resize-none rounded-[6px] border bg-muted/40 p-3.5 font-mono text-xs leading-relaxed outline-none focus:ring-2 focus:ring-primary/20"
 					></textarea>
 				</div>
 
 				<!-- Live Parser Feedback & Preview -->
 				{#if parsedData.format === 'json' && parsedData.count > 0}
 					<div class="rounded-[6px] border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs">
-						<div class="mb-2 flex items-center justify-between font-semibold text-emerald-600 dark:text-emerald-400">
+						<div
+							class="mb-2 flex items-center justify-between font-semibold text-emerald-600 dark:text-emerald-400"
+						>
 							<div class="flex items-center gap-1.5">
 								<CheckCircle2 class="h-4 w-4 shrink-0" />
-								<span>Detected {parsedData.count} valid video{parsedData.count === 1 ? '' : 's'}</span>
+								<span
+									>Detected {parsedData.count} valid video{parsedData.count === 1 ? '' : 's'}</span
+								>
 							</div>
 							<span class="text-[11px] opacity-80">JSON array parsed</span>
 						</div>
 
-						<div class="custom-scrollbar max-h-32 space-y-1.5 overflow-y-auto rounded-[6px] border border-emerald-500/20 bg-background/80 p-2 font-mono">
+						<div
+							class="custom-scrollbar max-h-32 space-y-1.5 overflow-y-auto rounded-[6px] border border-emerald-500/20 bg-background/80 p-2 font-mono"
+						>
 							{#each parsedData.items.slice(0, 5) as preview, idx}
-								<div class="flex items-center justify-between gap-2 border-b border-border/40 py-1 last:border-0">
+								<div
+									class="flex items-center justify-between gap-2 border-b border-border/40 py-1 last:border-0"
+								>
 									<div class="flex min-w-0 items-center gap-2">
-										<span class="text-muted-foreground shrink-0 text-[10px]">{idx + 1}.</span>
+										<span class="shrink-0 text-[10px] text-muted-foreground">{idx + 1}.</span>
 										<span class="truncate font-medium text-foreground">{preview.title}</span>
 									</div>
 									{#if (preview as any).quality}
-										<span class="shrink-0 rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary font-sans">
+										<span
+											class="shrink-0 rounded bg-primary/20 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-primary"
+										>
 											{(preview as any).quality}
 										</span>
 									{/if}
@@ -783,28 +826,38 @@
 							{/each}
 							{#if parsedData.items.length > 5}
 								<p class="pt-1 text-center font-sans text-[11px] text-muted-foreground italic">
-									+ {parsedData.items.length - 5} more video{parsedData.items.length - 5 === 1 ? '' : 's'}
+									+ {parsedData.items.length - 5} more video{parsedData.items.length - 5 === 1
+										? ''
+										: 's'}
 								</p>
 							{/if}
 						</div>
 					</div>
 				{:else if parsedData.error && rawPastedText.trim()}
-					<div class="flex items-center gap-2 rounded-[6px] border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+					<div
+						class="flex items-center gap-2 rounded-[6px] border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
+					>
 						<AlertCircle class="h-4 w-4 shrink-0" />
 						<span>{parsedData.error}</span>
 					</div>
 				{:else if parsedData.format === 'text' && parsedData.count > 0}
-					<div class="flex items-center justify-between rounded-[6px] border border-blue-500/30 bg-blue-500/10 p-3 text-xs text-blue-600 dark:text-blue-400">
+					<div
+						class="flex items-center justify-between rounded-[6px] border border-blue-500/30 bg-blue-500/10 p-3 text-xs text-blue-600 dark:text-blue-400"
+					>
 						<div class="flex items-center gap-1.5">
 							<CheckCircle2 class="h-4 w-4 shrink-0" />
-							<span>Detected {parsedData.count} URL{parsedData.count === 1 ? '' : 's'} from plain text</span>
+							<span
+								>Detected {parsedData.count} URL{parsedData.count === 1 ? '' : 's'} from plain text</span
+							>
 						</div>
 					</div>
 				{/if}
 			</div>
 
-			<div class="bg-muted/30 flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
-				<p class="text-muted-foreground text-xs">
+			<div
+				class="flex flex-col gap-3 border-t bg-muted/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4"
+			>
+				<p class="text-xs text-muted-foreground">
 					{#if parsedData.count > 0}
 						Ready to populate {parsedData.count} video{parsedData.count === 1 ? '' : 's'}.
 					{:else}
@@ -815,7 +868,7 @@
 					<button
 						type="button"
 						onclick={() => (showPasteModal = false)}
-						class="hover:bg-muted rounded-[6px] px-4 py-2 text-xs font-semibold transition-colors"
+						class="rounded-[6px] px-4 py-2 text-xs font-semibold transition-colors hover:bg-muted"
 					>
 						Cancel
 					</button>
@@ -823,7 +876,7 @@
 						type="button"
 						onclick={handleBatchPaste}
 						disabled={parsedData.count === 0}
-						class="text-primary-foreground flex items-center gap-1.5 rounded-[6px] bg-primary px-4 py-2 text-xs font-semibold transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+						class="flex items-center gap-1.5 rounded-[6px] bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
 					>
 						<Plus class="h-3.5 w-3.5" />
 						Import {parsedData.count > 0 ? `(${parsedData.count}) Videos` : 'Videos'}

@@ -157,7 +157,10 @@ pub async fn create_playlist(
             )
                 .into_response()
         }
-        Err(_) => json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to create playlist"),
+        Err(_) => json_msg(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to create playlist",
+        ),
     }
 }
 
@@ -231,7 +234,10 @@ pub async fn list_playlists(State(state): State<AppState>, auth: AuthUser) -> Re
                 .collect();
             Json(json!({ "playlists": playlists })).into_response()
         }
-        Err(_) => json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to fetch playlists"),
+        Err(_) => json_msg(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to fetch playlists",
+        ),
     }
 }
 
@@ -444,7 +450,10 @@ pub async fn update_playlist_collection(
         {
             Ok(p) => playlist = p,
             Err(_) => {
-                return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to update playlist");
+                return json_msg(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to update playlist",
+                );
             }
         }
     }

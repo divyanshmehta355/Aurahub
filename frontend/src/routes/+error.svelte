@@ -8,7 +8,9 @@
 </svelte:head>
 
 <div class="mx-auto flex max-w-lg flex-col items-start gap-3 border-y border-[var(--border)] py-12">
-	<span class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-xs font-medium tabular-nums text-[var(--text-2)]">
+	<span
+		class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-xs font-medium text-[var(--text-2)] tabular-nums"
+	>
 		Error {page.status}
 	</span>
 	<h1 class="text-xl font-semibold tracking-tight text-[var(--text)]">

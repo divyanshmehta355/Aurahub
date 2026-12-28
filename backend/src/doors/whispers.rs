@@ -129,9 +129,8 @@ pub async fn create_and_whisper(
     .await
     .ok()
     .flatten();
-    let (sender_username, sender_avatar) = sender
-        .map(|(u, a)| (Some(u), a))
-        .unwrap_or((None, None));
+    let (sender_username, sender_avatar) =
+        sender.map(|(u, a)| (Some(u), a)).unwrap_or((None, None));
 
     let (video_title, video_thumbnail) = if let Some(vid) = video_id {
         sqlx::query_as::<_, (String, Option<String>)>(
@@ -283,7 +282,12 @@ pub async fn mark_all_read(State(state): State<AppState>, auth: AuthUser) -> Res
     {
         return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to mark as read");
     }
-    push_event(&state, auth.user_id, "all_read", json!({ "unreadCount": 0 }));
+    push_event(
+        &state,
+        auth.user_id,
+        "all_read",
+        json!({ "unreadCount": 0 }),
+    );
     Json(json!({ "message": "Notifications marked as read" })).into_response()
 }
 
@@ -371,6 +375,11 @@ pub async fn clear_notifications(State(state): State<AppState>, auth: AuthUser) 
             "Failed to clear notifications",
         );
     }
-    push_event(&state, auth.user_id, "all_cleared", json!({ "unreadCount": 0 }));
+    push_event(
+        &state,
+        auth.user_id,
+        "all_cleared",
+        json!({ "unreadCount": 0 }),
+    );
     Json(json!({ "message": "Notifications cleared" })).into_response()
 }

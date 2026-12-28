@@ -39,7 +39,9 @@ impl Config {
         let database_url = env::var("DATABASE_URL")
             .ok()
             .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| "postgres://postgres:postgres@localhost:5432/aurahub?sslmode=disable".to_string());
+            .unwrap_or_else(|| {
+                "postgres://postgres:postgres@localhost:5432/aurahub?sslmode=disable".to_string()
+            });
 
         let valkey_url = env::var("VALKEY_URL")
             .ok()
@@ -92,7 +94,9 @@ impl Config {
         );
         if !kafka_user.is_empty()
             && !kafka_password.is_empty()
-            && env::var("KAFKA_CA_CERT_PATH").unwrap_or_default().is_empty()
+            && env::var("KAFKA_CA_CERT_PATH")
+                .unwrap_or_default()
+                .is_empty()
             && env::var("KAFKA_CA_CERT").unwrap_or_default().is_empty()
         {
             kafka_insecure = true;

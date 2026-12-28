@@ -82,7 +82,7 @@
 </svelte:head>
 
 <div
-	class="mx-auto h-[calc(100dvh-8.5rem)] min-h-[360px] w-full max-w-[440px] snap-y snap-mandatory overflow-y-scroll rounded-[6px] border border-[var(--border)] bg-[#0a0b0d] [scrollbar-width:none] md:h-[calc(100dvh-6rem)]"
+	class="mx-auto h-[calc(100dvh-8.5rem)] min-h-[360px] w-full max-w-[440px] snap-y snap-mandatory [scrollbar-width:none] overflow-y-scroll rounded-[6px] border border-[var(--border)] bg-[#0a0b0d] md:h-[calc(100dvh-6rem)]"
 	bind:this={containerRef}
 	onscroll={handleScroll}
 >
@@ -91,12 +91,19 @@
 			<Loader2 class="h-6 w-6 animate-spin" />
 		</div>
 	{:else if shortsQuery.isError}
-		<div class="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center text-[#eceef0]" role="alert">
-			<p class="text-sm text-[var(--danger)]">{shortsQuery.error?.message || 'Failed to load shorts.'}</p>
+		<div
+			class="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center text-[#eceef0]"
+			role="alert"
+		>
+			<p class="text-sm text-[var(--danger)]">
+				{shortsQuery.error?.message || 'Failed to load shorts.'}
+			</p>
 			<Button variant="outline" size="sm" onclick={() => shortsQuery.refetch()}>Retry</Button>
 		</div>
 	{:else if shorts.length === 0}
-		<div class="flex h-full w-full flex-col items-center justify-center p-6 text-center text-[#eceef0]">
+		<div
+			class="flex h-full w-full flex-col items-center justify-center p-6 text-center text-[#eceef0]"
+		>
 			<h2 class="text-base font-semibold">No shorts available</h2>
 			<p class="mt-1 text-sm text-[#9ba3ab]">Short videos appear here once uploaded.</p>
 			<Button variant="outline" size="sm" class="mt-4" href="/">Back to home</Button>
@@ -104,7 +111,9 @@
 	{:else}
 		{#each shorts as short (short.id || short.fileId)}
 			{@const sid = short.fileId || short.id}
-			<div class="relative flex h-full w-full snap-start snap-always items-center justify-center bg-[#0a0b0d]">
+			<div
+				class="relative flex h-full w-full snap-start snap-always items-center justify-center bg-[#0a0b0d]"
+			>
 				<iframe
 					src={`https://streamtape.com/e/${sid}`}
 					title={short.title}
@@ -113,7 +122,9 @@
 					allow="autoplay"
 				></iframe>
 
-				<div class="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between bg-[#0a0b0d]/80 px-4 py-3 text-[#eceef0]">
+				<div
+					class="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between bg-[#0a0b0d]/80 px-4 py-3 text-[#eceef0]"
+				>
 					<div class="pointer-events-auto min-w-0 flex-1 pr-14">
 						<a href={`/profile/${short.uploader?.username}`} class="mb-1.5 flex items-center gap-2">
 							<img
@@ -124,7 +135,10 @@
 							<span class="truncate text-xs font-semibold">{short.uploader?.username}</span>
 						</a>
 						<a href={`/watch/${sid}`}>
-							<h3 class="line-clamp-2 text-sm font-medium leading-snug hover:text-[#7c9dff]" title={short.title}>
+							<h3
+								class="line-clamp-2 text-sm leading-snug font-medium hover:text-[#7c9dff]"
+								title={short.title}
+							>
 								{short.title}
 							</h3>
 						</a>
@@ -132,22 +146,18 @@
 				</div>
 
 				<div class="absolute right-3 bottom-20 flex flex-col items-center gap-3 text-[#eceef0]">
-					<a
-						href={`/watch/${sid}`}
-						class="flex flex-col items-center gap-1"
-						aria-label="Likes"
-					>
-						<span class="flex h-9 w-9 items-center justify-center rounded-[6px] bg-[#1c1f23]/90 text-[#eceef0] hover:bg-[#2c3137]">
+					<a href={`/watch/${sid}`} class="flex flex-col items-center gap-1" aria-label="Likes">
+						<span
+							class="flex h-9 w-9 items-center justify-center rounded-[6px] bg-[#1c1f23]/90 text-[#eceef0] hover:bg-[#2c3137]"
+						>
 							<ThumbsUp class="h-4 w-4" />
 						</span>
 						<span class="text-xs tabular-nums">{short.likesCount || 0}</span>
 					</a>
-					<a
-						href={`/watch/${sid}`}
-						class="flex flex-col items-center gap-1"
-						aria-label="Comments"
-					>
-						<span class="flex h-9 w-9 items-center justify-center rounded-[6px] bg-[#1c1f23]/90 text-[#eceef0] hover:bg-[#2c3137]">
+					<a href={`/watch/${sid}`} class="flex flex-col items-center gap-1" aria-label="Comments">
+						<span
+							class="flex h-9 w-9 items-center justify-center rounded-[6px] bg-[#1c1f23]/90 text-[#eceef0] hover:bg-[#2c3137]"
+						>
 							<MessageSquare class="h-4 w-4" />
 						</span>
 						<span class="text-xs tabular-nums">{short.commentCount || 0}</span>
@@ -158,7 +168,9 @@
 						class="flex cursor-pointer flex-col items-center gap-1"
 						aria-label="Share"
 					>
-						<span class="flex h-9 w-9 items-center justify-center rounded-[6px] bg-[#1c1f23]/90 text-[#eceef0] hover:bg-[#2c3137]">
+						<span
+							class="flex h-9 w-9 items-center justify-center rounded-[6px] bg-[#1c1f23]/90 text-[#eceef0] hover:bg-[#2c3137]"
+						>
 							{#if copiedId === sid}
 								<Check class="h-4 w-4 text-[#7c9dff]" />
 							{:else}
@@ -172,7 +184,9 @@
 		{/each}
 
 		{#if shortsQuery.isFetchingNextPage}
-			<div class="flex h-24 w-full snap-start items-center justify-center bg-[#0a0b0d] text-[#9ba3ab]">
+			<div
+				class="flex h-24 w-full snap-start items-center justify-center bg-[#0a0b0d] text-[#9ba3ab]"
+			>
 				<Loader2 class="h-5 w-5 animate-spin" />
 			</div>
 		{/if}

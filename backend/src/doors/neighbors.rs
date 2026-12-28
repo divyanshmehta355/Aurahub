@@ -112,7 +112,10 @@ pub struct WatchLaterBody {
     pub action: String,
 }
 
-async fn find_user_by_identifier(db: &sqlx::PgPool, identifier: &str) -> Result<Option<UserRow>, sqlx::Error> {
+async fn find_user_by_identifier(
+    db: &sqlx::PgPool,
+    identifier: &str,
+) -> Result<Option<UserRow>, sqlx::Error> {
     if let Ok(uid) = Uuid::parse_str(identifier) {
         sqlx::query_as::<_, UserRow>(
             "SELECT id, email, username, avatar, banner, bio, show_adult_content, is_admin, created_at FROM users WHERE id = $1",
@@ -193,19 +196,26 @@ pub async fn toggle_subscription(
         .await
     };
     if res.is_err() {
-        return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to update subscription");
+        return json_msg(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to update subscription",
+        );
     }
 
-    let count: i64 = match sqlx::query_scalar(
-        "SELECT COUNT(*) FROM subscriptions WHERE subscribed_to_id = $1",
-    )
-    .bind(target.id)
-    .fetch_one(db)
-    .await
-    {
-        Ok(c) => c,
-        Err(_) => return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to count subscribers"),
-    };
+    let count: i64 =
+        match sqlx::query_scalar("SELECT COUNT(*) FROM subscriptions WHERE subscribed_to_id = $1")
+            .bind(target.id)
+            .fetch_one(db)
+            .await
+        {
+            Ok(c) => c,
+            Err(_) => {
+                return json_msg(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to count subscribers",
+                );
+            }
+        };
 
     Json(json!({
         "isSubscribed": !already,
@@ -252,7 +262,10 @@ pub async fn update_user(
             "bio": u.bio.unwrap_or_default(),
         }))
         .into_response(),
-        Err(_) => json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to update profile"),
+        Err(_) => json_msg(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to update profile",
+        ),
     }
 }
 
@@ -277,13 +290,12 @@ pub async fn get_profile(
         _ => return json_msg(StatusCode::NOT_FOUND, "User not found"),
     };
 
-    let subscriber_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM subscriptions WHERE subscribed_to_id = $1",
-    )
-    .bind(user.id)
-    .fetch_one(db)
-    .await
-    .unwrap_or(0);
+    let subscriber_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM subscriptions WHERE subscribed_to_id = $1")
+            .bind(user.id)
+            .fetch_one(db)
+            .await
+            .unwrap_or(0);
 
     let is_subscribed = if let Some(v) = viewer {
         sqlx::query_scalar::<_, bool>(
@@ -397,7 +409,10 @@ pub async fn update_profile(
         .await
         .unwrap_or(false);
         if used {
-            return json_msg(StatusCode::CONFLICT, "An account with this username already exists.");
+            return json_msg(
+                StatusCode::CONFLICT,
+                "An account with this username already exists.",
+            );
         }
         Some(req.username)
     } else {
@@ -406,16 +421,18 @@ pub async fn update_profile(
 
     let new_email = if !req.email.is_empty() {
         let email = req.email.trim().to_lowercase();
-        let used: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM users WHERE email = $1 AND id <> $2)",
-        )
-        .bind(&email)
-        .bind(auth.user_id)
-        .fetch_one(db)
-        .await
-        .unwrap_or(false);
+        let used: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE email = $1 AND id <> $2)")
+                .bind(&email)
+                .bind(auth.user_id)
+                .fetch_one(db)
+                .await
+                .unwrap_or(false);
         if used {
-            return json_msg(StatusCode::CONFLICT, "An account with this email already exists.");
+            return json_msg(
+                StatusCode::CONFLICT,
+                "An account with this email already exists.",
+            );
         }
         Some(email)
     } else {
@@ -446,16 +463,23 @@ pub async fn update_profile(
             );
         }
         let cur = req.current_password;
-        let ok = tokio::task::spawn_blocking(move || bcrypt::verify(cur, &current_hash).unwrap_or(false))
-            .await
-            .unwrap_or(false);
+        let ok = tokio::task::spawn_blocking(move || {
+            bcrypt::verify(cur, &current_hash).unwrap_or(false)
+        })
+        .await
+        .unwrap_or(false);
         if !ok {
             return json_msg(StatusCode::UNAUTHORIZED, "Incorrect current password");
         }
         let pw = req.password;
         match tokio::task::spawn_blocking(move || bcrypt::hash(pw, BCRYPT_COST)).await {
             Ok(Ok(h)) => Some(h),
-            _ => return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to update password"),
+            _ => {
+                return json_msg(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to update password",
+                );
+            }
         }
     } else {
         None
@@ -500,7 +524,10 @@ pub async fn update_profile(
             "isAdmin": u.is_admin.unwrap_or(false),
         }))
         .into_response(),
-        Err(_) => json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to update profile"),
+        Err(_) => json_msg(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to update profile",
+        ),
     }
 }
 
@@ -668,7 +695,10 @@ pub async fn get_watch_later(
                 .collect();
             Json(json!({ "videos": videos })).into_response()
         }
-        Err(_) => json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to fetch watch later"),
+        Err(_) => json_msg(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to fetch watch later",
+        ),
     }
 }
 
@@ -694,15 +724,13 @@ pub async fn toggle_watch_later(
         req.action.as_str()
     };
     let res = match action {
-        "add" => {
-            sqlx::query(
-                "INSERT INTO watch_later (user_id, video_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-            )
-            .bind(auth.user_id)
-            .bind(vid)
-            .execute(db)
-            .await
-        }
+        "add" => sqlx::query(
+            "INSERT INTO watch_later (user_id, video_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        )
+        .bind(auth.user_id)
+        .bind(vid)
+        .execute(db)
+        .await,
         "remove" => {
             sqlx::query("DELETE FROM watch_later WHERE user_id = $1 AND video_id = $2")
                 .bind(auth.user_id)

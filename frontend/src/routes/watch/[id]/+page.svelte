@@ -142,7 +142,8 @@
 		const fileId =
 			video.fileId || video.streamtapeUrl?.match(/streamtape\.com\/(?:v|e)\/([A-Za-z0-9_-]+)/)?.[1];
 		if (fileId) return `https://streamtape.com/e/${fileId}/`;
-		if (video.streamtapeUrl) return video.streamtapeUrl.replace('streamtape.com/v/', 'streamtape.com/e/');
+		if (video.streamtapeUrl)
+			return video.streamtapeUrl.replace('streamtape.com/v/', 'streamtape.com/e/');
 		return '';
 	});
 
@@ -225,7 +226,8 @@
 
 	const subscribeMutation = createMutation(
 		() => ({
-			mutationFn: async () => await fetchApi(`/users/${uploaderUsername}/subscribe`, { method: 'POST' }),
+			mutationFn: async () =>
+				await fetchApi(`/users/${uploaderUsername}/subscribe`, { method: 'POST' }),
 			onMutate: async () => {
 				await queryClient.cancelQueries({ queryKey: ['profile', uploaderUsername] });
 				await queryClient.cancelQueries({ queryKey: ['video', videoId] });
@@ -314,7 +316,9 @@
 <svelte:head>
 	<title>{activeVideo ? `${activeVideo.title} - Aurahub` : 'Watch - Aurahub'}</title>
 	{#if activeVideo}
-		{@const ogDescription = (activeVideo.description || `Watch ${activeVideo.title} on Aurahub`).slice(0, 160)}
+		{@const ogDescription = (
+			activeVideo.description || `Watch ${activeVideo.title} on Aurahub`
+		).slice(0, 160)}
 		<meta name="description" content={ogDescription} />
 		<meta property="og:title" content={activeVideo.title} />
 		<meta property="og:description" content={ogDescription} />
@@ -337,7 +341,10 @@
 			{#if videoQuery.isPending}
 				<Skeleton class="w-full {isTheaterMode ? 'h-[55dvh] lg:h-[75dvh]' : 'aspect-video'}" />
 			{:else if videoQuery.isError}
-				<div class="flex aspect-video w-full flex-col items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-6 text-center" role="alert">
+				<div
+					class="flex aspect-video w-full flex-col items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-6 text-center"
+					role="alert"
+				>
 					<h2 class="text-base font-semibold text-[var(--danger)]">Video unavailable</h2>
 					<p class="mt-1 max-w-md text-sm text-[var(--text-2)]">
 						{videoQuery.error.message || 'Failed to load video.'}
@@ -350,7 +357,7 @@
 			{:else if videoQuery.data}
 				<div
 					class="relative flex w-full items-center justify-center overflow-hidden rounded-[6px] bg-[#0a0b0d] {isTheaterMode
-						? 'h-[55dvh] sm:h-[65dvh] lg:h-[76dvh] max-h-[840px]'
+						? 'h-[55dvh] max-h-[840px] sm:h-[65dvh] lg:h-[76dvh]'
 						: 'aspect-video'}"
 				>
 					{#if videoQuery.data.isAdult && !contentModeState.isAdult}
@@ -367,7 +374,9 @@
 							<div class="mt-4 flex flex-wrap justify-center gap-2">
 								<Button variant="outline" size="sm" onclick={() => goto('/')}>Back to home</Button>
 								{#if userState.user?.showAdultContent}
-									<Button size="sm" onclick={() => contentModeState.setMode(true)}>Switch to 18+</Button>
+									<Button size="sm" onclick={() => contentModeState.setMode(true)}
+										>Switch to 18+</Button
+									>
 								{:else}
 									<Button size="sm" onclick={() => goto('/profile')}>Open settings</Button>
 								{/if}
@@ -380,11 +389,15 @@
 							<p class="mt-1.5 text-sm text-[#9ba3ab]">
 								Video streaming is temporarily suspended. Metadata and comments remain available.
 							</p>
-							<Button variant="outline" size="sm" class="mt-4" onclick={() => goto('/')}>Back to home</Button>
+							<Button variant="outline" size="sm" class="mt-4" onclick={() => goto('/')}
+								>Back to home</Button
+							>
 						</div>
 					{:else if embedUrl}
 						{#if isPlaybackFrozen && userState.user?.isAdmin}
-							<div class="absolute top-2 left-2 z-30 rounded-[6px] bg-[#121416]/90 px-2 py-1 text-xs font-medium text-[#7c9dff]">
+							<div
+								class="absolute top-2 left-2 z-30 rounded-[6px] bg-[#121416]/90 px-2 py-1 text-xs font-medium text-[#7c9dff]"
+							>
 								Admin bypass active
 							</div>
 						{/if}
@@ -419,19 +432,25 @@
 				</div>
 			{:else if videoQuery.data}
 				<div class="space-y-3">
-					<div class="flex items-start gap-2 min-w-0">
-						<h1 class="min-w-0 flex-1 text-xl font-semibold leading-snug tracking-tight text-[var(--text)]">
+					<div class="flex min-w-0 items-start gap-2">
+						<h1
+							class="min-w-0 flex-1 text-xl leading-snug font-semibold tracking-tight text-[var(--text)]"
+						>
 							{videoQuery.data.title}
 						</h1>
 						{#if videoQuery.data.isAdult}
-							<span class="mt-1 shrink-0 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-xs font-medium tabular-nums text-[var(--text-2)]">
+							<span
+								class="mt-1 shrink-0 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-2)] tabular-nums"
+							>
 								18+
 							</span>
 						{/if}
 					</div>
 
-					<div class="flex flex-col gap-3 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-center sm:justify-between">
-						<div class="flex flex-wrap items-center gap-3 min-w-0">
+					<div
+						class="flex flex-col gap-3 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-center sm:justify-between"
+					>
+						<div class="flex min-w-0 flex-wrap items-center gap-3">
 							<a href={`/profile/${videoQuery.data.uploader.username}`} class="shrink-0">
 								<img
 									src={resolveAvatar(
@@ -449,7 +468,7 @@
 								>
 									{videoQuery.data.uploader.username}
 								</a>
-								<span class="text-xs tabular-nums text-[var(--text-2)]">
+								<span class="text-xs text-[var(--text-2)] tabular-nums">
 									{formatCount(subscriberCount)} subscribers
 								</span>
 							</div>
@@ -490,7 +509,9 @@
 							<Button
 								variant="outline"
 								size="sm"
-								class="hidden sm:inline-flex {isTheaterMode ? 'border-[var(--accent)] text-[var(--accent)]' : ''}"
+								class="hidden sm:inline-flex {isTheaterMode
+									? 'border-[var(--accent)] text-[var(--accent)]'
+									: ''}"
 								onclick={toggleTheaterMode}
 								title="Toggle theater mode (T)"
 							>
@@ -507,12 +528,12 @@
 
 					<!-- Description -->
 					<div class="rounded-[6px] bg-[var(--surface)] px-4 py-3 text-sm">
-						<p class="mb-1.5 text-xs font-semibold tabular-nums text-[var(--text)]">
+						<p class="mb-1.5 text-xs font-semibold text-[var(--text)] tabular-nums">
 							{formatCount(videoQuery.data.views)} views · {formatTimeAgo(
 								videoQuery.data.createdAt || new Date().toISOString()
 							)}
 						</p>
-						<p class="whitespace-pre-wrap leading-relaxed text-[var(--text)]">
+						<p class="leading-relaxed whitespace-pre-wrap text-[var(--text)]">
 							{videoQuery.data.description || 'No description provided.'}
 						</p>
 
@@ -545,7 +566,12 @@
 
 				<SaveToPlaylistModal
 					videoId={videoQuery.data.id}
-					bind:isOpen={() => isSaveModalOpen, (open) => { if (!open) closeSaveModal(); }}
+					bind:isOpen={
+						() => isSaveModalOpen,
+						(open) => {
+							if (!open) closeSaveModal();
+						}
+					}
 				/>
 			{/if}
 		</div>

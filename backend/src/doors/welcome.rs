@@ -111,14 +111,15 @@ pub async fn register(
         return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
     };
 
-    let email_exists: bool = match sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE email = $1)")
-        .bind(&email)
-        .fetch_one(db)
-        .await
-    {
-        Ok(v) => v,
-        Err(_) => return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to check email"),
-    };
+    let email_exists: bool =
+        match sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE email = $1)")
+            .bind(&email)
+            .fetch_one(db)
+            .await
+        {
+            Ok(v) => v,
+            Err(_) => return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to check email"),
+        };
     if email_exists {
         return json_msg(StatusCode::CONFLICT, "User with this email already exists.");
     }
@@ -131,7 +132,10 @@ pub async fn register(
         {
             Ok(v) => v,
             Err(_) => {
-                return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to check username");
+                return json_msg(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to check username",
+                );
             }
         };
     if username_exists {
@@ -139,10 +143,11 @@ pub async fn register(
     }
 
     let password = req.password;
-    let hashed = match tokio::task::spawn_blocking(move || bcrypt::hash(password, BCRYPT_COST)).await {
-        Ok(Ok(h)) => h,
-        _ => return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Error hashing password"),
-    };
+    let hashed =
+        match tokio::task::spawn_blocking(move || bcrypt::hash(password, BCRYPT_COST)).await {
+            Ok(Ok(h)) => h,
+            _ => return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Error hashing password"),
+        };
 
     let avatar = if req.avatar.is_empty() {
         format!("/api/avatar/{}", urlencoding::encode(&username))
@@ -221,9 +226,10 @@ pub async fn login(
 
     let password = req.password;
     let hash = user.password.clone();
-    let valid = tokio::task::spawn_blocking(move || bcrypt::verify(password, &hash).unwrap_or(false))
-        .await
-        .unwrap_or(false);
+    let valid =
+        tokio::task::spawn_blocking(move || bcrypt::verify(password, &hash).unwrap_or(false))
+            .await
+            .unwrap_or(false);
     if !valid {
         state.limiter.record(&login_key);
         return json_msg(StatusCode::UNAUTHORIZED, "Invalid credentials");

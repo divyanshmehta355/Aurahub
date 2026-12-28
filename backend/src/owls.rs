@@ -31,13 +31,19 @@ pub fn spawn_all(state: AppState, shutdown: watch::Receiver<bool>) -> Vec<JoinHa
     let mut handles = Vec::new();
     if state.courier.is_some() {
         let (s1, rx1) = (state.clone(), shutdown.clone());
-        handles.push(tokio::spawn(async move { run_views_flusher(s1, rx1).await }));
+        handles.push(tokio::spawn(
+            async move { run_views_flusher(s1, rx1).await },
+        ));
 
         let (s2, rx2) = (state.clone(), shutdown.clone());
-        handles.push(tokio::spawn(async move { run_opensearch_indexer(s2, rx2).await }));
+        handles.push(tokio::spawn(async move {
+            run_opensearch_indexer(s2, rx2).await
+        }));
 
         let (s3, rx3) = (state.clone(), shutdown.clone());
-        handles.push(tokio::spawn(async move { run_batch_upload_worker(s3, rx3).await }));
+        handles.push(tokio::spawn(async move {
+            run_batch_upload_worker(s3, rx3).await
+        }));
     }
 
     let s4 = state;
@@ -198,12 +204,18 @@ async fn run_opensearch_indexer(state: AppState, mut shutdown: watch::Receiver<b
                         match os.delete_video(&ev.video_id).await {
                             Ok(()) => break,
                             Err(err) if attempt < MAX_WORKER_RETRIES => {
-                                warn!("[OpenSearchIndexer] delete retry {attempt}/{MAX_WORKER_RETRIES} for {}: {err}", ev.video_id);
+                                warn!(
+                                    "[OpenSearchIndexer] delete retry {attempt}/{MAX_WORKER_RETRIES} for {}: {err}",
+                                    ev.video_id
+                                );
                                 tokio::time::sleep(backoff).await;
                                 backoff *= 2;
                             }
                             Err(err) => {
-                                warn!("[OpenSearchIndexer] delete failed permanently for {}: {err}", ev.video_id);
+                                warn!(
+                                    "[OpenSearchIndexer] delete failed permanently for {}: {err}",
+                                    ev.video_id
+                                );
                             }
                         }
                     }
@@ -262,12 +274,18 @@ async fn run_opensearch_indexer(state: AppState, mut shutdown: watch::Receiver<b
                         match os.index_video(&doc).await {
                             Ok(()) => break,
                             Err(err) if attempt < MAX_WORKER_RETRIES => {
-                                warn!("[OpenSearchIndexer] index retry {attempt}/{MAX_WORKER_RETRIES} for {}: {err}", doc.id);
+                                warn!(
+                                    "[OpenSearchIndexer] index retry {attempt}/{MAX_WORKER_RETRIES} for {}: {err}",
+                                    doc.id
+                                );
                                 tokio::time::sleep(backoff).await;
                                 backoff *= 2;
                             }
                             Err(err) => {
-                                warn!("[OpenSearchIndexer] index failed permanently for {}: {err}", doc.id);
+                                warn!(
+                                    "[OpenSearchIndexer] index failed permanently for {}: {err}",
+                                    doc.id
+                                );
                             }
                         }
                     }
@@ -355,7 +373,10 @@ async fn process_batch_job(state: AppState, job: BatchUploadJobEvent) {
     let remote_id = match trigger_remote_upload(&job.video_url, folder).await {
         Ok(id) => id,
         Err(err) => {
-            warn!("[BatchUploadWorker] Trigger failed for {}: {err}", job.job_id);
+            warn!(
+                "[BatchUploadWorker] Trigger failed for {}: {err}",
+                job.job_id
+            );
             return;
         }
     };
@@ -394,7 +415,10 @@ async fn process_batch_job(state: AppState, job: BatchUploadJobEvent) {
             break;
         }
         if attempt < MAX_WORKER_RETRIES {
-            warn!("[BatchUploadWorker] DB insert retry {attempt}/{MAX_WORKER_RETRIES} for {}", job.job_id);
+            warn!(
+                "[BatchUploadWorker] DB insert retry {attempt}/{MAX_WORKER_RETRIES} for {}",
+                job.job_id
+            );
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
     }
@@ -427,7 +451,10 @@ async fn process_batch_job(state: AppState, job: BatchUploadJobEvent) {
             info!("[BatchUploadWorker] Saved video {vid_str} ({})", job.title);
         }
         Err(err) => {
-            warn!("[BatchUploadWorker] DB insert failed for {} ({link_id}): {err}", job.job_id);
+            warn!(
+                "[BatchUploadWorker] DB insert failed for {} ({link_id}): {err}",
+                job.job_id
+            );
         }
     }
 }
@@ -456,7 +483,8 @@ pub async fn run_auto_refresh_cycle(
     let Some(db) = &state.db else {
         return Err("Database unavailable".to_string());
     };
-    let cutoff = Utc::now() - chrono::Duration::from_std(older_than).unwrap_or_else(|_| chrono::Duration::days(28));
+    let cutoff = Utc::now()
+        - chrono::Duration::from_std(older_than).unwrap_or_else(|_| chrono::Duration::days(28));
     let rows = sqlx::query_as::<_, (Uuid, String, i32)>(
         "SELECT id, file_id, COALESCE(clone_attempts, 0)
          FROM videos
@@ -478,10 +506,12 @@ pub async fn run_auto_refresh_cycle(
             Ok(u) => u,
             Err(err) => {
                 warn!("[AutoRefresh] Resolve failed for {file_id}: {err}");
-                let _ = sqlx::query("UPDATE videos SET clone_attempts = clone_attempts + 1 WHERE id = $1")
-                    .bind(vid)
-                    .execute(db)
-                    .await;
+                let _ = sqlx::query(
+                    "UPDATE videos SET clone_attempts = clone_attempts + 1 WHERE id = $1",
+                )
+                .bind(vid)
+                .execute(db)
+                .await;
                 if attempts + 1 >= 5 {
                     let _ = sqlx::query("UPDATE videos SET streamtape_status = 'dead'::streamtape_status WHERE id = $1")
                         .bind(vid)
@@ -492,14 +522,17 @@ pub async fn run_auto_refresh_cycle(
             }
         };
 
-        let remote_id = match trigger_remote_upload(&src_url, &state.config.upload_folder_id).await {
+        let remote_id = match trigger_remote_upload(&src_url, &state.config.upload_folder_id).await
+        {
             Ok(id) => id,
             Err(err) => {
                 warn!("[AutoRefresh] Trigger failed for {file_id}: {err}");
-                let _ = sqlx::query("UPDATE videos SET clone_attempts = clone_attempts + 1 WHERE id = $1")
-                    .bind(vid)
-                    .execute(db)
-                    .await;
+                let _ = sqlx::query(
+                    "UPDATE videos SET clone_attempts = clone_attempts + 1 WHERE id = $1",
+                )
+                .bind(vid)
+                .execute(db)
+                .await;
                 continue;
             }
         };
@@ -538,10 +571,12 @@ pub async fn run_auto_refresh_cycle(
             }
             Err(err) => {
                 warn!("[AutoRefresh] Poll failed for {file_id}: {err}");
-                let _ = sqlx::query("UPDATE videos SET clone_attempts = clone_attempts + 1 WHERE id = $1")
-                    .bind(vid)
-                    .execute(db)
-                    .await;
+                let _ = sqlx::query(
+                    "UPDATE videos SET clone_attempts = clone_attempts + 1 WHERE id = $1",
+                )
+                .bind(vid)
+                .execute(db)
+                .await;
             }
         }
     }

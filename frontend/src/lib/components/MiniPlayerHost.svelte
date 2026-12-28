@@ -61,7 +61,9 @@
 			: undefined}
 	>
 		{#if isDockedView}
-			<div class="flex h-8 items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-2.5">
+			<div
+				class="flex h-8 items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-2.5"
+			>
 				<a
 					href={watchHref}
 					class="min-w-0 flex-1 truncate text-xs font-medium text-[var(--text)] hover:text-[var(--accent)]"

@@ -17,9 +17,7 @@
 
 	let isSubmitting = $state(false);
 	let justRegistered = $derived(page.url.searchParams.get('registered') === '1');
-	let fieldErrors = $derived(
-		(form?.fieldErrors ?? {}) as { email?: string; password?: string }
-	);
+	let fieldErrors = $derived((form?.fieldErrors ?? {}) as { email?: string; password?: string });
 </script>
 
 <svelte:head>
@@ -33,19 +31,30 @@
 	</div>
 
 	{#if justRegistered && !form?.error}
-		<div class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)]" role="status">
+		<div
+			class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)]"
+			role="status"
+		>
 			Account created. Sign in to continue.
 		</div>
 	{/if}
 
 	{#if form?.success}
-		<div class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)]" role="status">
-			Signed in. <a href="/" class="font-medium text-[var(--accent)] hover:underline">Continue to home</a>.
+		<div
+			class="rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)]"
+			role="status"
+		>
+			Signed in. <a href="/" class="font-medium text-[var(--accent)] hover:underline"
+				>Continue to home</a
+			>.
 		</div>
 	{/if}
 
 	{#if form?.error}
-		<div class="rounded-[6px] border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--danger)]" role="alert">
+		<div
+			class="rounded-[6px] border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--danger)]"
+			role="alert"
+		>
 			{form.error}
 		</div>
 	{/if}
