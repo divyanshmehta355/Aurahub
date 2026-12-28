@@ -390,12 +390,18 @@ pub async fn update_video(
         ),
     >(
         "UPDATE videos SET
-            title             = COALESCE($2, title),
-            category          = COALESCE($3, category),
-            is_adult          = COALESCE($4, is_adult),
-            visibility        = COALESCE($5::video_visibility, visibility),
-            streamtape_status = COALESCE($6::streamtape_status, streamtape_status),
-            updated_at        = CURRENT_TIMESTAMP
+            title              = COALESCE($2, title),
+            category           = COALESCE($3, category),
+            is_adult           = COALESCE($4, is_adult),
+            visibility         = COALESCE($5::video_visibility, visibility),
+            streamtape_status  = COALESCE($6::streamtape_status, streamtape_status),
+            tmdb_id            = CASE WHEN $4 = true THEN NULL ELSE tmdb_id END,
+            tmdb_media_type    = CASE WHEN $4 = true THEN NULL ELSE tmdb_media_type END,
+            tmdb_season        = CASE WHEN $4 = true THEN NULL ELSE tmdb_season END,
+            tmdb_episode       = CASE WHEN $4 = true THEN NULL ELSE tmdb_episode END,
+            tmdb_episode_title = CASE WHEN $4 = true THEN NULL ELSE tmdb_episode_title END,
+            tmdb_status        = CASE WHEN $4 = true THEN 'skipped' ELSE tmdb_status END,
+            updated_at         = CURRENT_TIMESTAMP
          WHERE id = $1
          RETURNING id, file_id, title, description, category, tags, thumbnail_url, views,
                    is_short, is_adult, visibility::text, uploader_id, created_at",
@@ -1138,7 +1144,7 @@ pub async fn trigger_tmdb_backfill(
     if let Err(resp) = require_admin(&state, &auth).await {
         return resp;
     }
-    let limit = q.limit.unwrap_or(25).clamp(1, 100);
+    let limit = q.limit.unwrap_or(25).clamp(1, 50);
     let force = q.force.unwrap_or(false);
     match crate::tmdb::run_backfill(&state, limit, force).await {
         Ok(summary) => Json(json!({

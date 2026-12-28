@@ -74,14 +74,14 @@ pub fn extract_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
 }
 
 pub fn extract_token_from_headers(headers: &HeaderMap) -> Option<String> {
-    if let Some(tok) = extract_cookie(headers, JWT_COOKIE_NAME) {
-        return Some(tok);
-    }
     if let Some(auth) = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok())
         && let Some(tok) = auth.strip_prefix("Bearer ")
         && !tok.is_empty()
     {
         return Some(tok.to_string());
+    }
+    if let Some(tok) = extract_cookie(headers, JWT_COOKIE_NAME) {
+        return Some(tok);
     }
     None
 }
@@ -172,10 +172,10 @@ mod tests {
     }
 
     #[test]
-    fn extracts_cookie_over_bearer() {
+    fn extracts_bearer_over_cookie() {
         let mut headers = HeaderMap::new();
         headers.insert(COOKIE, HeaderValue::from_static("other=1; jwt=from-cookie"));
         headers.insert(AUTHORIZATION, HeaderValue::from_static("Bearer from-header"));
-        assert_eq!(extract_token_from_headers(&headers).as_deref(), Some("from-cookie"));
+        assert_eq!(extract_token_from_headers(&headers).as_deref(), Some("from-header"));
     }
 }

@@ -51,9 +51,9 @@ export interface TmdbMetadata {
 }
 
 export interface VideoDetail extends Video {
-	liked?: boolean;
-	saved?: boolean;
-	isUploader?: boolean;
+	likesCount?: number;
+	commentCount?: number;
+	isLiked?: boolean;
 	tmdb?: TmdbMetadata | null;
 }
 

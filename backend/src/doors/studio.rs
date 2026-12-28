@@ -481,7 +481,15 @@ pub async fn bulk_update_visibility(
 
     if let Some(is_adult) = req.is_adult
         && sqlx::query(
-            "UPDATE videos SET is_adult = $1, updated_at = CURRENT_TIMESTAMP
+            "UPDATE videos SET
+                is_adult           = $1,
+                tmdb_id            = CASE WHEN $1 = true THEN NULL ELSE tmdb_id END,
+                tmdb_media_type    = CASE WHEN $1 = true THEN NULL ELSE tmdb_media_type END,
+                tmdb_season        = CASE WHEN $1 = true THEN NULL ELSE tmdb_season END,
+                tmdb_episode       = CASE WHEN $1 = true THEN NULL ELSE tmdb_episode END,
+                tmdb_episode_title = CASE WHEN $1 = true THEN NULL ELSE tmdb_episode_title END,
+                tmdb_status        = CASE WHEN $1 = true THEN 'skipped' ELSE tmdb_status END,
+                updated_at         = CURRENT_TIMESTAMP
              WHERE uploader_id = $2 AND id = ANY($3)",
         )
         .bind(is_adult)
@@ -522,7 +530,15 @@ pub async fn bulk_update_adult(
     };
 
     if sqlx::query(
-        "UPDATE videos SET is_adult = $1, updated_at = CURRENT_TIMESTAMP
+        "UPDATE videos SET
+            is_adult           = $1,
+            tmdb_id            = CASE WHEN $1 = true THEN NULL ELSE tmdb_id END,
+            tmdb_media_type    = CASE WHEN $1 = true THEN NULL ELSE tmdb_media_type END,
+            tmdb_season        = CASE WHEN $1 = true THEN NULL ELSE tmdb_season END,
+            tmdb_episode       = CASE WHEN $1 = true THEN NULL ELSE tmdb_episode END,
+            tmdb_episode_title = CASE WHEN $1 = true THEN NULL ELSE tmdb_episode_title END,
+            tmdb_status        = CASE WHEN $1 = true THEN 'skipped' ELSE tmdb_status END,
+            updated_at         = CURRENT_TIMESTAMP
          WHERE uploader_id = $2 AND id = ANY($3)",
     )
     .bind(is_adult)

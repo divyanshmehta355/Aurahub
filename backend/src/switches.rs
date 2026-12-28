@@ -85,7 +85,9 @@ pub async fn set_kill_switch(
     }
     if let Some(cache) = &state.cache {
         let mut conn = cache.clone();
-        let _: Result<(), _> = conn.set(format!("system:flag:{key}"), val_str).await;
+        let _: Result<(), _> = conn
+            .set_ex(format!("system:flag:{key}"), val_str, CACHE_TTL_SECONDS)
+            .await;
     }
     info!("[Superpower] Admin kill switch '{key}' set to {enabled} by {updated_by}");
     Ok(())
@@ -151,6 +153,16 @@ pub async fn maintenance_mode_middleware(
         && let Some(token) = extract_token_from_headers(req.headers())
         && let Ok(claims) = verify_token(&token, &state.config.jwt_secret)
         && claims.is_admin
+        && let Ok(uid) = Uuid::parse_str(&claims.sub)
+        && let Some(db) = &state.db
+        && sqlx::query_scalar::<_, Option<bool>>("SELECT is_admin FROM users WHERE id = $1")
+            .bind(uid)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap_or(false)
     {
         return next.run(req).await;
     }

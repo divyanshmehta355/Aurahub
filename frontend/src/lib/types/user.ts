@@ -14,6 +14,8 @@ export interface UserSummary {
 	username: string;
 	avatar?: string;
 	subscriberCount?: number;
+	subscribersCount?: number;
+	isSubscribed?: boolean;
 }
 
 export interface UserProfile extends User {

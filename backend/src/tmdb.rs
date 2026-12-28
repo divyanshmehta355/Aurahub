@@ -1133,6 +1133,7 @@ async fn apply_video_tmdb_match(
     season: Option<i32>,
     episode: Option<i32>,
     force_overwrite_desc: bool,
+    invalidate_cache: bool,
 ) -> Result<AppliedVideoTmdb, String> {
     ensure_metadata_cached(state, db, tmdb_id, media_type).await?;
     let summary = fetch_cached_summary(db, tmdb_id, media_type).await?;
@@ -1221,7 +1222,9 @@ async fn apply_video_tmdb_match(
     .await
     .map_err(|e| format!("Failed to update video TMDB fields: {e}"))?;
 
-    invalidate_feed_cache(&state.cache).await;
+    if invalidate_cache {
+        invalidate_feed_cache(&state.cache).await;
+    }
     sync_video_search_index(state, db, video_id).await;
 
     Ok(AppliedVideoTmdb {
@@ -1283,6 +1286,7 @@ pub async fn apply_manual_match(
         clean_se,
         clean_ep,
         overwrite_description,
+        true,
     )
     .await
 }
@@ -1294,6 +1298,16 @@ pub async fn enrich_video(
     video_id: Uuid,
     title: &str,
     force_overwrite_desc: bool,
+) -> Result<bool, String> {
+    enrich_video_inner(state, video_id, title, force_overwrite_desc, true).await
+}
+
+async fn enrich_video_inner(
+    state: &AppState,
+    video_id: Uuid,
+    title: &str,
+    force_overwrite_desc: bool,
+    invalidate_cache: bool,
 ) -> Result<bool, String> {
     if !state.config.tmdb_configured() {
         return Ok(false);
@@ -1357,6 +1371,7 @@ pub async fn enrich_video(
         parsed.season,
         parsed.episode,
         force_overwrite_desc,
+        invalidate_cache,
     )
     .await?;
 
@@ -1526,7 +1541,7 @@ pub async fn run_backfill(state: &AppState, limit: i64, force: bool) -> Result<B
     let Some(db) = &state.db else {
         return Err("Database unavailable".to_string());
     };
-    let batch = limit.clamp(1, 100);
+    let batch = limit.clamp(1, 50);
 
     let video_sql = if force {
         "SELECT id, title FROM videos
@@ -1545,12 +1560,15 @@ pub async fn run_backfill(state: &AppState, limit: i64, force: bool) -> Result<B
 
     for (vid, title) in videos {
         summary.videos.processed += 1;
-        match enrich_video(state, vid, &title, force).await {
+        match enrich_video_inner(state, vid, &title, force, false).await {
             Ok(true) => summary.videos.matched += 1,
             Ok(false) => summary.videos.not_found += 1,
             Err(err) if err == "rate_limited" => {
                 summary.rate_limited = true;
                 summary.videos.failed += 1;
+                if summary.videos.matched > 0 {
+                    invalidate_feed_cache(&state.cache).await;
+                }
                 warn!("[TMDB] Rate limited during video backfill; stopping early.");
                 return Ok(summary);
             }
@@ -1560,6 +1578,10 @@ pub async fn run_backfill(state: &AppState, limit: i64, force: bool) -> Result<B
             }
         }
         tokio::time::sleep(Duration::from_millis(80)).await;
+    }
+
+    if summary.videos.matched > 0 {
+        invalidate_feed_cache(&state.cache).await;
     }
 
     let playlist_sql = if force {

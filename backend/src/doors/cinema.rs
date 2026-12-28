@@ -909,13 +909,19 @@ pub async fn update_video(
     let title_opt = (!req.title.is_empty()).then_some(req.title);
     let updated = sqlx::query_as::<_, UpdatedVideoRow>(
         "UPDATE videos SET
-            title       = COALESCE($2, title),
-            description = COALESCE($3, description),
-            visibility  = COALESCE($4::video_visibility, visibility),
-            category    = COALESCE($5, category),
-            tags        = COALESCE($6, tags),
-            is_adult    = COALESCE($7, is_adult),
-            updated_at  = CURRENT_TIMESTAMP
+            title              = COALESCE($2, title),
+            description        = COALESCE($3, description),
+            visibility         = COALESCE($4::video_visibility, visibility),
+            category           = COALESCE($5, category),
+            tags               = COALESCE($6, tags),
+            is_adult           = COALESCE($7, is_adult),
+            tmdb_id            = CASE WHEN $7 = true THEN NULL ELSE tmdb_id END,
+            tmdb_media_type    = CASE WHEN $7 = true THEN NULL ELSE tmdb_media_type END,
+            tmdb_season        = CASE WHEN $7 = true THEN NULL ELSE tmdb_season END,
+            tmdb_episode       = CASE WHEN $7 = true THEN NULL ELSE tmdb_episode END,
+            tmdb_episode_title = CASE WHEN $7 = true THEN NULL ELSE tmdb_episode_title END,
+            tmdb_status        = CASE WHEN $7 = true THEN 'skipped' ELSE tmdb_status END,
+            updated_at         = CURRENT_TIMESTAMP
          WHERE id = $1
          RETURNING id, file_id, title, description, thumbnail_url, category, tags,
                    visibility::text AS visibility, uploader_id, is_short, is_adult, views, created_at",
@@ -1297,9 +1303,18 @@ pub struct ManualTmdbRequest {
 /// `GET /api/tmdb/search?q=<query>&type=<multi|movie|tv>` (authenticated)
 pub async fn tmdb_search(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Query(q): Query<TmdbSearchQuery>,
 ) -> Response {
+    if !auth.is_admin
+        && let Err(wait) = state.limiter.check_and_record(
+            &format!("tmdb:{}", auth.user_id),
+            30,
+            Duration::from_secs(60),
+        )
+    {
+        return too_many_requests("TMDB search rate limit exceeded.", wait);
+    }
     if !state.config.tmdb_configured() {
         return Json(json!({ "configured": false, "results": [] })).into_response();
     }
