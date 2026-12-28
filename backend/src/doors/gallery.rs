@@ -15,6 +15,9 @@ use crate::doors::json_msg;
 use crate::heart::AppState;
 use crate::stream_buddy::{fetch_aura_thumbnail, resolve_streamtape_direct_url, upload_image};
 use crate::switches::{SWITCH_FREEZE_STREAMING, SWITCH_FREEZE_UPLOADS, check_kill_switch};
+use crate::vault::{
+    invalidate_feed_cache, invalidate_video_cache, stream_url_key, thumbnail_key, ttl_with_jitter,
+};
 
 const MAX_IMAGE_BYTES: usize = 10 << 20;
 
@@ -190,7 +193,7 @@ pub async fn get_video_thumbnail(
     if id_str.is_empty() {
         return json_msg(StatusCode::BAD_REQUEST, "Invalid video ID");
     }
-    let cache_key = format!("thumbnail:{id_str}");
+    let cache_key = thumbnail_key(&id_str);
     if let Some(cache) = &state.cache {
         let mut conn = cache.clone();
         if let Ok(cached) = conn.get::<_, String>(&cache_key).await
@@ -246,7 +249,9 @@ pub async fn get_video_thumbnail(
 
     if let Some(cache) = &state.cache {
         let mut conn = cache.clone();
-        let _: Result<(), _> = conn.set_ex(&cache_key, &final_url, 24 * 60 * 60).await;
+        let _: Result<(), _> = conn
+            .set_ex(&cache_key, &final_url, ttl_with_jitter(24 * 60 * 60))
+            .await;
     }
     Json(json!({ "thumbnailUrl": final_url })).into_response()
 }
@@ -264,11 +269,13 @@ pub async fn update_video_thumbnail(
     let Some(db) = &state.db else {
         return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
     };
-    let uploader = sqlx::query_scalar::<_, Uuid>("SELECT uploader_id FROM videos WHERE id = $1")
-        .bind(video_id)
-        .fetch_optional(db)
-        .await;
-    let Ok(Some(uploader_id)) = uploader else {
+    let row = sqlx::query_as::<_, (Uuid, String)>(
+        "SELECT uploader_id, file_id FROM videos WHERE id = $1",
+    )
+    .bind(video_id)
+    .fetch_optional(db)
+    .await;
+    let Ok(Some((uploader_id, file_id))) = row else {
         return json_msg(StatusCode::NOT_FOUND, "Video not found");
     };
     if uploader_id != auth.user_id {
@@ -315,10 +322,8 @@ pub async fn update_video_thumbnail(
         );
     }
 
-    if let Some(cache) = &state.cache {
-        let mut conn = cache.clone();
-        let _: Result<(), _> = conn.del(format!("thumbnail:{id_str}")).await;
-    }
+    invalidate_video_cache(&state.cache, &video_id.to_string(), &file_id).await;
+    invalidate_feed_cache(&state.cache).await;
     Json(json!({ "thumbnailUrl": thumbnail_url })).into_response()
 }
 
@@ -335,7 +340,7 @@ pub async fn stream_video(
     if id.is_empty() {
         return (StatusCode::BAD_REQUEST, "Invalid file ID").into_response();
     }
-    let cache_key = format!("stream_url:{id}");
+    let cache_key = stream_url_key(&id);
     if let Some(cache) = &state.cache {
         let mut conn = cache.clone();
         if let Ok(cached) = conn.get::<_, String>(&cache_key).await
@@ -349,7 +354,9 @@ pub async fn stream_video(
         Ok(stream_url) => {
             if let Some(cache) = &state.cache {
                 let mut conn = cache.clone();
-                let _: Result<(), _> = conn.set_ex(&cache_key, &stream_url, 3 * 3600).await;
+                let _: Result<(), _> = conn
+                    .set_ex(&cache_key, &stream_url, ttl_with_jitter(3 * 3600))
+                    .await;
             }
             Redirect::temporary(&stream_url).into_response()
         }

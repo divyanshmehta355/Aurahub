@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::bouncer::{extract_token_from_headers, verify_token};
 use crate::heart::AppState;
+use crate::vault::ttl_with_jitter;
 
 pub const SWITCH_MAINTENANCE_MODE: &str = "maintenance_mode";
 pub const SWITCH_FREEZE_UPLOADS: &str = "freeze_uploads";
@@ -51,7 +52,9 @@ pub async fn is_kill_switch_active(state: &AppState, key: &str) -> bool {
         let active = val == "true" || val == "1";
         if let Some(cache) = &state.cache {
             let mut conn = cache.clone();
-            let _: Result<(), _> = conn.set_ex(&valkey_key, val, CACHE_TTL_SECONDS).await;
+            let _: Result<(), _> = conn
+                .set_ex(&valkey_key, val, ttl_with_jitter(CACHE_TTL_SECONDS))
+                .await;
         }
         return active;
     }
@@ -85,7 +88,11 @@ pub async fn set_kill_switch(
     if let Some(cache) = &state.cache {
         let mut conn = cache.clone();
         let _: Result<(), _> = conn
-            .set_ex(format!("system:flag:{key}"), val_str, CACHE_TTL_SECONDS)
+            .set_ex(
+                format!("system:flag:{key}"),
+                val_str,
+                ttl_with_jitter(CACHE_TTL_SECONDS),
+            )
             .await;
     }
     info!("[Superpower] Admin kill switch '{key}' set to {enabled} by {updated_by}");

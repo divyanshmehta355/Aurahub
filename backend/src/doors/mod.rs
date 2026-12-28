@@ -231,16 +231,11 @@ pub async fn health(State(state): State<AppState>) -> Response {
     if let Some(cache) = &state.cache {
         let mut conn = cache.clone();
         if let Err(err) = redis::cmd("PING").query_async::<String>(&mut conn).await {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({
-                    "status": "degraded",
-                    "error": format!("cache ping failed: {err}"),
-                })),
-            )
-                .into_response();
+            tracing::warn!("[Health] Valkey ping failed (continuing degraded): {err}");
+            cache_status = "degraded";
+        } else {
+            cache_status = "connected";
         }
-        cache_status = "connected";
     }
 
     Json(json!({

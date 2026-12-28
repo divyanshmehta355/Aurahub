@@ -25,7 +25,10 @@ use crate::heart::AppState;
 use crate::lantern::VideoDocument;
 use crate::owls::run_auto_refresh_cycle;
 use crate::stream_buddy::delete_streamtape_file;
-use crate::vault::{invalidate_feed_cache, page_limit, resolve_video_uuid};
+use crate::vault::{
+    MAX_CACHED_QUERY_CHARS, get_feed_gen, get_search_gen, hash_key_part, invalidate_feed_cache,
+    invalidate_video_cache, page_limit, resolve_video_uuid, ttl_with_jitter,
+};
 use crate::velvet_rope::{ClientIp, too_many_requests};
 
 #[derive(Debug, FromRow)]
@@ -188,26 +191,47 @@ pub async fn list_videos(
         Some("All") | None => "",
         Some(c) => c,
     };
-    let video_type = q.video_type.as_deref().unwrap_or("video");
+    let video_type = if q.video_type.as_deref() == Some("short") {
+        "short"
+    } else {
+        "video"
+    };
     let is_short = video_type == "short";
-    let sort_type = q.sort.as_deref().unwrap_or("recommended");
+    let sort_type = match q.sort.as_deref() {
+        Some("recommended") | None => "recommended",
+        Some("newest") => "newest",
+        Some("views") => "views",
+        Some("likes") => "likes",
+        Some("comments") => "comments",
+        Some("random") => "random",
+        _ => "default",
+    };
     let viewer_uuid = viewer.as_ref().map(|v| v.user_id);
     let viewer_str = viewer_uuid
         .map(|u| u.to_string())
         .unwrap_or_else(|| "anon".to_string());
+    let has_custom_seed = q.seed.as_deref().is_some_and(|s| !s.is_empty());
     let seed = q
         .seed
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| Utc::now().format("%Y-%m-%d-%H").to_string());
 
-    let cache_key = format!(
-        "feed:videos:u={viewer_str}:s={seed}:cat={category}:type={video_type}:adult={show_adult}:sort={sort_type}:p={page}:l={limit}"
-    );
-    if page <= 2
+    // Skip caching custom seeds and random sorts to prevent unbounded key flooding.
+    let cacheable = page <= 2 && !has_custom_seed && sort_type != "random";
+    let cache_key = if cacheable {
+        let gen = get_feed_gen(&state.cache).await;
+        let cat_hash = hash_key_part(&category.to_lowercase());
+        Some(format!(
+            "feed:v{gen}:u:{viewer_str}:s:{seed}:c:{cat_hash}:t:{video_type}:a:{show_adult}:o:{sort_type}:p:{page}:l:{limit}"
+        ))
+    } else {
+        None
+    };
+    if let Some(ref key) = cache_key
         && let Some(cache) = &state.cache
     {
         let mut conn = cache.clone();
-        if let Ok(cached) = conn.get::<_, String>(&cache_key).await
+        if let Ok(cached) = conn.get::<_, String>(key).await
             && !cached.is_empty()
         {
             return cached_json_response(cached, true);
@@ -331,11 +355,11 @@ pub async fn list_videos(
     });
     let serialized = serde_json::to_string(&resp).unwrap_or_default();
 
-    if page <= 2
+    if let Some(ref key) = cache_key
         && let Some(cache) = &state.cache
     {
         let mut conn = cache.clone();
-        let _: Result<(), _> = conn.set_ex(&cache_key, &serialized, 60).await;
+        let _: Result<(), _> = conn.set_ex(key, &serialized, ttl_with_jitter(60)).await;
     }
     cached_json_response(serialized, false)
 }
@@ -362,14 +386,26 @@ pub async fn search_videos(
     if query.is_empty() {
         return Json(json!({ "videos": [], "query": query, "total": 0 })).into_response();
     }
-    let sort_type = q.sort.as_deref().unwrap_or("relevance");
-    let cache_key = format!(
-        "search:q={}:adult={show_adult}:sort={sort_type}",
-        query.to_lowercase()
-    );
-    if let Some(cache) = &state.cache {
+    let sort_type = match q.sort.as_deref() {
+        Some(s) if s.eq_ignore_ascii_case("date_desc") || s.eq_ignore_ascii_case("latest") || s.eq_ignore_ascii_case("recent") => "date_desc",
+        Some(s) if s.eq_ignore_ascii_case("views_desc") || s.eq_ignore_ascii_case("trending") || s.eq_ignore_ascii_case("popular") => "views_desc",
+        Some(s) if s.eq_ignore_ascii_case("likes_desc") => "likes_desc",
+        _ => "relevance",
+    };
+    let cache_key = if query.chars().count() <= MAX_CACHED_QUERY_CHARS {
+        let gen = get_search_gen(&state.cache).await;
+        let q_hash = hash_key_part(&query.to_lowercase());
+        Some(format!(
+            "search:v{gen}:q:{q_hash}:a:{show_adult}:o:{sort_type}"
+        ))
+    } else {
+        None
+    };
+    if let Some(ref key) = cache_key
+        && let Some(cache) = &state.cache
+    {
         let mut conn = cache.clone();
-        if let Ok(cached) = conn.get::<_, String>(&cache_key).await
+        if let Ok(cached) = conn.get::<_, String>(key).await
             && !cached.is_empty()
         {
             return cached_json_response(cached, true);
@@ -504,9 +540,11 @@ pub async fn search_videos(
 
     let resp = json!({ "videos": res, "query": query, "total": total });
     let serialized = serde_json::to_string(&resp).unwrap_or_default();
-    if let Some(cache) = &state.cache {
+    if let Some(ref key) = cache_key
+        && let Some(cache) = &state.cache
+    {
         let mut conn = cache.clone();
-        let _: Result<(), _> = conn.set_ex(&cache_key, &serialized, 120).await;
+        let _: Result<(), _> = conn.set_ex(key, &serialized, ttl_with_jitter(120)).await;
     }
     cached_json_response(serialized, false)
 }
@@ -534,10 +572,18 @@ pub async fn autocomplete(
         return Json(json!({ "videos": [], "users": [] })).into_response();
     }
 
-    let cache_key = format!("autocomplete:{}:adult:{show_adult}", query.to_lowercase());
-    if let Some(cache) = &state.cache {
+    let cache_key = if query.chars().count() <= MAX_CACHED_QUERY_CHARS {
+        let gen = get_search_gen(&state.cache).await;
+        let q_hash = hash_key_part(&query.to_lowercase());
+        Some(format!("auto:v{gen}:q:{q_hash}:a:{show_adult}"))
+    } else {
+        None
+    };
+    if let Some(ref key) = cache_key
+        && let Some(cache) = &state.cache
+    {
         let mut conn = cache.clone();
-        if let Ok(cached) = conn.get::<_, String>(&cache_key).await
+        if let Ok(cached) = conn.get::<_, String>(key).await
             && !cached.is_empty()
         {
             return cached_json_response(cached, true);
@@ -644,9 +690,11 @@ pub async fn autocomplete(
 
     let resp = json!({ "videos": videos, "users": users });
     let serialized = serde_json::to_string(&resp).unwrap_or_default();
-    if let Some(cache) = &state.cache {
+    if let Some(ref key) = cache_key
+        && let Some(cache) = &state.cache
+    {
         let mut conn = cache.clone();
-        let _: Result<(), _> = conn.set_ex(&cache_key, &serialized, 300).await;
+        let _: Result<(), _> = conn.set_ex(key, &serialized, ttl_with_jitter(300)).await;
     }
     cached_json_response(serialized, false)
 }
@@ -1026,16 +1074,8 @@ pub async fn update_video(
             .await;
     }
 
-    if let Some(cache) = &state.cache {
-        let mut conn = cache.clone();
-        let mut keys = vec![format!("thumbnail:{id_str}"), format!("stream:{id_str}")];
-        if !v.file_id.is_empty() {
-            keys.push(format!("thumbnail:{}", v.file_id));
-            keys.push(format!("stream:{}", v.file_id));
-        }
-        let _: Result<(), _> = conn.del(keys).await;
-        invalidate_feed_cache(&state.cache).await;
-    }
+    invalidate_video_cache(&state.cache, &v.id.to_string(), &v.file_id).await;
+    invalidate_feed_cache(&state.cache).await;
 
     Json(json!({
         "id": v.id.to_string(),
@@ -1112,16 +1152,8 @@ pub async fn delete_video(
             .await;
     }
 
-    if let Some(cache) = &state.cache {
-        let mut conn = cache.clone();
-        let mut keys = vec![format!("thumbnail:{id_str}"), format!("stream:{id_str}")];
-        if !file_id.is_empty() {
-            keys.push(format!("thumbnail:{file_id}"));
-            keys.push(format!("stream:{file_id}"));
-        }
-        let _: Result<(), _> = conn.del(keys).await;
-        invalidate_feed_cache(&state.cache).await;
-    }
+    invalidate_video_cache(&state.cache, &vid_str, &file_id).await;
+    invalidate_feed_cache(&state.cache).await;
 
     Json(json!({ "message": "Video deleted successfully" })).into_response()
 }

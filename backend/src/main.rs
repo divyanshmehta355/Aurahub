@@ -55,24 +55,7 @@ async fn main() {
         }
     };
 
-    let redis_client = match redis::Client::open(cfg.valkey_url.as_str()) {
-        Ok(c) => c,
-        Err(err) => {
-            error!("Invalid Valkey URL: {err}");
-            std::process::exit(1);
-        }
-    };
-    let mut cache = match redis::aio::ConnectionManager::new(redis_client).await {
-        Ok(m) => m,
-        Err(err) => {
-            error!("Could not connect to Valkey: {err}");
-            std::process::exit(1);
-        }
-    };
-    if let Err(err) = redis::cmd("PING").query_async::<String>(&mut cache).await {
-        error!("Valkey ping failed: {err}");
-        std::process::exit(1);
-    }
+    let cache = vault::connect_valkey(&cfg.valkey_url).await;
 
     let opensearch = lantern::Lantern::from_config(
         &cfg.opensearch_url,

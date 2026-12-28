@@ -8,7 +8,6 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use redis::AsyncCommands;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::FromRow;
@@ -19,7 +18,7 @@ use crate::courier::{TOPIC_VIDEO_LIFECYCLE, VideoLifecycleEvent};
 use crate::doors::json_msg;
 use crate::heart::AppState;
 use crate::stream_buddy::delete_streamtape_file;
-use crate::vault::{invalidate_feed_cache, page_limit};
+use crate::vault::{invalidate_feed_cache, invalidate_video_cache, page_limit};
 
 #[derive(Debug, FromRow)]
 struct CreatorVideoRow {
@@ -621,15 +620,7 @@ pub async fn bulk_delete_videos(
                 )
                 .await;
         }
-        if let Some(cache) = &state.cache {
-            let mut conn = cache.clone();
-            let mut keys = vec![format!("thumbnail:{vid_str}"), format!("stream:{vid_str}")];
-            if !file_id.is_empty() {
-                keys.push(format!("thumbnail:{file_id}"));
-                keys.push(format!("stream:{file_id}"));
-            }
-            let _: Result<(), _> = conn.del(keys).await;
-        }
+        invalidate_video_cache(&state.cache, &vid_str, file_id).await;
     }
 
     if sqlx::query("DELETE FROM videos WHERE uploader_id = $1 AND id = ANY($2)")

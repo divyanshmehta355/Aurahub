@@ -6,7 +6,6 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Duration, Utc};
-use redis::AsyncCommands;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sqlx::FromRow;
@@ -21,7 +20,7 @@ use crate::stream_buddy::delete_streamtape_file;
 use crate::switches::{
     ALL_KILL_SWITCHES, SWITCH_FORAGER_PAUSED, is_kill_switch_active, set_kill_switch,
 };
-use crate::vault::{invalidate_feed_cache, page_limit};
+use crate::vault::{invalidate_feed_cache, invalidate_video_cache, page_limit};
 
 #[derive(Debug, FromRow)]
 struct AdminVideoRow {
@@ -461,16 +460,8 @@ pub async fn update_video(
             .await;
     }
 
-    if let Some(cache) = &state.cache {
-        let mut conn = cache.clone();
-        let mut keys = vec![format!("thumbnail:{id_str}"), format!("stream:{id_str}")];
-        if !file_id.is_empty() {
-            keys.push(format!("thumbnail:{file_id}"));
-            keys.push(format!("stream:{file_id}"));
-        }
-        let _: Result<(), _> = conn.del(keys).await;
-        invalidate_feed_cache(&state.cache).await;
-    }
+    invalidate_video_cache(&state.cache, &u.0.to_string(), &file_id).await;
+    invalidate_feed_cache(&state.cache).await;
 
     Json(json!({
         "message": "Video updated successfully",
@@ -523,16 +514,8 @@ pub async fn delete_video(
         return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to delete video");
     }
 
-    if let Some(cache) = &state.cache {
-        let mut conn = cache.clone();
-        let mut keys = vec![format!("thumbnail:{id_str}"), format!("stream:{id_str}")];
-        if !file_id.is_empty() {
-            keys.push(format!("thumbnail:{file_id}"));
-            keys.push(format!("stream:{file_id}"));
-        }
-        let _: Result<(), _> = conn.del(keys).await;
-        invalidate_feed_cache(&state.cache).await;
-    }
+    invalidate_video_cache(&state.cache, &vid.to_string(), &file_id).await;
+    invalidate_feed_cache(&state.cache).await;
 
     Json(json!({ "message": "Video deleted successfully" })).into_response()
 }
@@ -699,15 +682,7 @@ pub async fn delete_user(
                 let _ = delete_streamtape_file(&fid).await;
             });
         }
-        if let Some(cache) = &state.cache {
-            let mut conn = cache.clone();
-            let mut keys = vec![format!("thumbnail:{vid_str}"), format!("stream:{vid_str}")];
-            if !file_id.is_empty() {
-                keys.push(format!("thumbnail:{file_id}"));
-                keys.push(format!("stream:{file_id}"));
-            }
-            let _: Result<(), _> = conn.del(keys).await;
-        }
+        invalidate_video_cache(&state.cache, &vid_str, &file_id).await;
     }
     invalidate_feed_cache(&state.cache).await;
 
@@ -719,17 +694,12 @@ pub async fn flush_cache(State(state): State<AppState>, auth: AuthUser) -> Respo
     if let Err(resp) = require_admin(&state, &auth).await {
         return resp;
     }
-    let Some(cache) = &state.cache else {
-        return json_msg(StatusCode::BAD_REQUEST, "Redis cache is not configured");
-    };
-    let mut conn = cache.clone();
-    if let Err(err) = redis::cmd("FLUSHDB").query_async::<String>(&mut conn).await {
-        return json_msg(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            &format!("Failed to flush cache: {err}"),
-        );
+    if state.cache.is_none() {
+        return json_msg(StatusCode::BAD_REQUEST, "Valkey cache is not configured");
     }
-    Json(json!({ "message": "Cache flushed successfully" })).into_response()
+    // Bump generation counters instead of FLUSHDB so system:flag:* kill switches stay cached.
+    invalidate_feed_cache(&state.cache).await;
+    Json(json!({ "message": "Cache invalidated successfully" })).into_response()
 }
 
 #[derive(Debug, Deserialize)]

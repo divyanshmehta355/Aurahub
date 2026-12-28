@@ -31,7 +31,7 @@ pub struct AppState {
 impl AppState {
     pub fn new(
         db: PgPool,
-        cache: ConnectionManager,
+        cache: Option<ConnectionManager>,
         opensearch: Option<Lantern>,
         courier: Option<Courier>,
         config: Config,
@@ -39,7 +39,7 @@ impl AppState {
         let forager = Arc::new(ForagerHandle::new(&config));
         Self {
             db: Some(db),
-            cache: Some(cache),
+            cache,
             opensearch,
             courier,
             forager,

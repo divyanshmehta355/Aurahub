@@ -16,7 +16,10 @@ use crate::courier::{TOPIC_VIDEO_LIFECYCLE, VideoLifecycleEvent};
 use crate::heart::AppState;
 use crate::lantern::VideoDocument;
 use crate::pantry::Config;
-use crate::vault::invalidate_feed_cache;
+use crate::vault::{
+    MAX_CACHED_QUERY_CHARS, hash_key_part, invalidate_feed_cache, invalidate_video_cache,
+    ttl_with_jitter,
+};
 
 const TMDB_API_BASE: &str = "https://api.themoviedb.org/3";
 const TMDB_IMG_POSTER: &str = "https://image.tmdb.org/t/p/w500";
@@ -463,14 +466,20 @@ async fn search_candidates(
         _ => "/search/multi",
     };
 
-    let cache_key = format!(
-        "tmdb:search:{endpoint}:{}:{}",
-        normalize_cmp(&parsed.query),
-        parsed.year.map(|y| y.to_string()).unwrap_or_default()
-    );
-    if let Some(cache) = &state.cache {
+    let cache_key = if parsed.query.chars().count() <= MAX_CACHED_QUERY_CHARS {
+        Some(format!(
+            "tmdb:search:{endpoint}:{}:{}",
+            hash_key_part(&normalize_cmp(&parsed.query)),
+            parsed.year.map(|y| y.to_string()).unwrap_or_default()
+        ))
+    } else {
+        None
+    };
+    if let Some(ref key) = cache_key
+        && let Some(cache) = &state.cache
+    {
         let mut conn = cache.clone();
-        if let Ok(cached) = conn.get::<_, String>(&cache_key).await
+        if let Ok(cached) = conn.get::<_, String>(key).await
             && let Ok(val) = serde_json::from_str::<Value>(&cached)
         {
             return Ok(extract_candidates(&val, parsed.media_hint));
@@ -492,12 +501,13 @@ async fn search_candidates(
 
     let val = tmdb_get(&state.config, endpoint, &params).await?;
 
-    if let Some(cache) = &state.cache
+    if let Some(ref key) = cache_key
+        && let Some(cache) = &state.cache
         && let Ok(serialized) = serde_json::to_string(&val)
     {
         let mut conn = cache.clone();
         let _: Result<(), _> = conn
-            .set_ex(&cache_key, serialized, SEARCH_CACHE_TTL_SECS)
+            .set_ex(key, serialized, ttl_with_jitter(SEARCH_CACHE_TTL_SECS))
             .await;
     }
 
@@ -1057,10 +1067,19 @@ pub async fn search_for_picker(
         _ => None,
     };
 
-    let cache_key = format!("tmdb:picker:{endpoint}:{}", normalize_cmp(query));
-    let raw_val = if let Some(cache) = &state.cache {
+    let cache_key = if query.chars().count() <= MAX_CACHED_QUERY_CHARS {
+        Some(format!(
+            "tmdb:picker:{endpoint}:{}",
+            hash_key_part(&normalize_cmp(query))
+        ))
+    } else {
+        None
+    };
+    let raw_val = if let Some(ref key) = cache_key
+        && let Some(cache) = &state.cache
+    {
         let mut conn = cache.clone();
-        if let Ok(cached) = conn.get::<_, String>(&cache_key).await
+        if let Ok(cached) = conn.get::<_, String>(key).await
             && let Ok(val) = serde_json::from_str::<Value>(&cached)
         {
             val
@@ -1077,7 +1096,7 @@ pub async fn search_for_picker(
             .await?;
             if let Ok(serialized) = serde_json::to_string(&val) {
                 let _: Result<(), _> = conn
-                    .set_ex(&cache_key, serialized, SEARCH_CACHE_TTL_SECS)
+                    .set_ex(key, serialized, ttl_with_jitter(SEARCH_CACHE_TTL_SECS))
                     .await;
             }
             val
@@ -1182,7 +1201,13 @@ async fn apply_video_tmdb_match(
         season,
     );
 
-    let updated: (String, Option<String>, Option<String>, Option<Vec<String>>) = sqlx::query_as(
+    let updated: (
+        String,
+        Option<String>,
+        Option<String>,
+        Option<Vec<String>>,
+        String,
+    ) = sqlx::query_as(
         "UPDATE videos SET
             title = $7,
             description = CASE
@@ -1214,7 +1239,7 @@ async fn apply_video_tmdb_match(
             tmdb_checked_at = CURRENT_TIMESTAMP,
             updated_at = CURRENT_TIMESTAMP
          WHERE id = $1
-         RETURNING title, description, thumbnail_url, tags",
+         RETURNING title, description, thumbnail_url, tags, file_id",
     )
     .bind(video_id)
     .bind(tmdb_id)
@@ -1231,6 +1256,7 @@ async fn apply_video_tmdb_match(
     .await
     .map_err(|e| format!("Failed to update video TMDB fields: {e}"))?;
 
+    invalidate_video_cache(&state.cache, &video_id.to_string(), &updated.4).await;
     if invalidate_cache {
         invalidate_feed_cache(&state.cache).await;
     }
