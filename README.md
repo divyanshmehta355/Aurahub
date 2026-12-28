@@ -65,14 +65,15 @@ graph TD
 ## Current Features
 
 - **Frontend UI:** Quiet monochrome design system (`Instrument Sans`, light & dark themes, `#1F4FD8` / `#7C9DFF` accent, 4px spacing grid, 6px radii, circular avatars only), collapsible desktop sidebar, mobile bottom tabs, and auth-gated navigation.
-- **Discovery & Playback:** Home 16:9 feed with shuffle seed, Shorts vertical feed, Subscriptions, Search (OpenSearch BM25 + PostgreSQL FTS/trigram fallback) & autocomplete with thumbnails, Watch page with theater mode (`T`), Up Next suggestions, likes, comments, and `favicon.ico` branding.
-- **Library:** Watch History, Watch Later, Playlists (create/rename/privacy/reorder/remove), and real-time Notifications (SSE + bell dropdown + full page).
+- **Discovery & Playback:** Home 16:9 feed with shuffle seed and infinite scroll, Shorts vertical feed, Subscriptions, Search (OpenSearch BM25 + PostgreSQL FTS/trigram fallback) & autocomplete with thumbnails, Watch page with persistent mini-player, theater mode (`T`), Up Next suggestions below comments, likes, comments, and `favicon.ico` branding.
+- **TMDB Enrichment (non-adult only):** Optional metadata lookup for movies and TV episodes (canonical title, description, 16:9 thumbnail, tag backfill, inline enrichment on direct uploads), plus a manual search & match picker (`TmdbPicker`) in Creator Dashboard and Admin moderation. Adult content is always skipped/cleared.
+- **Library:** Watch History, Watch Later, Playlists (create/rename/privacy/remove, cover thumbnails with first-video fallback), and real-time Notifications (SSE + bell dropdown + full page).
 - **Uploads:** Direct chunked upload, single remote upload, and chunked batch remote upload (50-item frontend chunks, concurrent backend enqueue).
-- **Creator Studio:** Dashboard with pagination (`total`, `totalPages`, selectable page size), bulk visibility/adult/delete actions, metadata editor, and Analytics.
-- **Adult Content Safety:** Explicit opt-in 18+ toggle in Settings (`/profile`), top-bar Safe/18+ switch when enabled, and Watch-page gating.
+- **Creator Studio:** Dashboard with infinite scroll, bulk visibility/adult/delete actions, metadata editor with manual TMDB matching, and Analytics.
+- **Adult Content Safety:** Explicit opt-in 18+ toggle in Settings (`/profile`), top-bar Safe/18+ switch when enabled, and server-side + client-side Watch-page gating.
 - **Admin Console (`/admin`):**
-  - Stats, video/user moderation (cascade cleanup across PostgreSQL, OpenSearch, Streamtape, and Valkey).
-  - Manual renewal cycle trigger and Valkey cache flush.
+  - Stats, video/user moderation (cascade cleanup across PostgreSQL, OpenSearch, Streamtape, and Valkey) with infinite scroll and manual TMDB matching.
+  - Manual renewal cycle trigger, Valkey cache flush, and TMDB backfill (batch capped at 50).
   - Platform kill switches (`maintenance_mode`, `freeze_uploads`, `freeze_registration`, `freeze_comments`, `freeze_streaming`).
   - **Forager controls:** live status, progress, **Run Now**, **Stop Cycle**, and persisted **Pause / Resume** (`forager_paused`).
   - **Danger Zone:** `POST /api/admin/actions/wipe-all` (requires `WIPE_ALL_DATA`) clearing Kafka, PostgreSQL, OpenSearch, and Valkey while preserving schemas, mappings, and topics.
@@ -87,7 +88,7 @@ graph TD
 | Frontend | SvelteKit (Svelte 5 runes), TypeScript, Tailwind CSS v4, TanStack Query, Lucide Svelte, `@sveltejs/adapter-cloudflare` |
 | Backend | Rust (edition 2024), Axum 0.8, Tokio, `sqlx` (PostgreSQL), `redis` (Valkey), `krafka` (pure-Rust Kafka), `mongodb` 3.11, `reqwest`, `jsonwebtoken`, `bcrypt` |
 | Data & Infra | PostgreSQL, Valkey/Redis, Apache Kafka, OpenSearch, optional MongoDB (e.g. managed cloud services like Aiven) |
-| External Media | Aura Worker / Streamtape (video hosting & streaming), FreeImage.host (image uploads) |
+| External Media | Aura Worker / Streamtape (video hosting & streaming), FreeImage.host (image uploads), optional TMDB API (non-adult metadata) |
 
 ---
 
@@ -122,8 +123,9 @@ npm run dev
 ```
 Open `http://localhost:5173`. Vite proxies `/api` requests to `VITE_BACKEND_URL` or `http://localhost:8080` ([vite.config.ts](frontend/vite.config.ts)). For production/remote backends, create `frontend/.env` with `PUBLIC_API_URL=https://your-backend-url/api`.
 
-Check & build:
+Lint, check & build:
 ```bash
+npm run lint
 npm run check
 npm run build
 ```
@@ -143,6 +145,8 @@ See [backend/.env.example](backend/.env.example) for the template.
 | `FRONTEND_ORIGINS` | No | `http://localhost:5173` | Allowed CORS origins (comma-separated) |
 | `UPLOAD_FOLDER_ID` | No | — | Default Streamtape upload folder ID |
 | `FREEIMAGE_API_KEY` | No | — | FreeImage.host API key for avatars/thumbnails |
+| `TMDB_READ_TOKEN` | No | — | TMDB v4 Read Access Token (preferred; non-adult enrichment only) |
+| `TMDB_API_KEY` | No | — | TMDB v3 API key fallback when `TMDB_READ_TOKEN` is unset |
 | `KAFKA_BROKERS` | No | — | Comma-separated Kafka broker addresses |
 | `KAFKA_USER` / `KAFKA_PASSWORD` | No | — | SASL credentials (e.g. Aiven) |
 | `KAFKA_AUTH_METHOD` | No | `scram-sha-256` | `scram-sha-256`, `scram-sha-512`, or `plain` |
@@ -181,6 +185,7 @@ Aurahub/
 │       ├── switches.rs             # Kill switches & maintenance middleware
 │       ├── velvet_rope.rs          # Sliding-window rate limiter & ClientIp extractor
 │       ├── lantern.rs              # OpenSearch client
+│       ├── tmdb.rs                 # Optional TMDB enrichment & manual match picker (non-adult only)
 │       ├── stream_buddy.rs         # Aura/Streamtape client, SSRF guard, robotlink resolver
 │       ├── courier.rs              # Pure-Rust Kafka producer/admin (krafka)
 │       ├── owls.rs                 # Background Kafka workers & auto-refresh scheduler
@@ -212,7 +217,7 @@ Aurahub/
         │   ├── avatar.ts           # Local DiceBear initial-face avatars
         │   ├── actions.ts          # Shared infiniteScroll action
         │   ├── postcards.ts        # Inline SVG fallback thumbnails
-        │   └── components/         # MiniPlayerHost, StampFrame, UpNextRail, ChatterBox, SniffBar, ChimeBell, TinkerBench, PocketShelf, BundleCrate, VelvetCurtain, BookmarkPin, UI primitives
+        │   └── components/         # MiniPlayerHost, TmdbCard, TmdbPicker, StampFrame, UpNextRail, ChatterBox, SniffBar, ChimeBell, TinkerBench, PocketShelf, BundleCrate, VelvetCurtain, BookmarkPin, UI primitives
         └── routes/                 # Home, watch, search, shorts, subscriptions, history, watch-later, my-playlists, playlist/[id], notifications, profile, profile/[username], login, signup, upload, dashboard, analytics, admin
 ```
 
