@@ -183,6 +183,86 @@ pub async fn create_and_whisper(
     state.send_whisper(recipient_id, payload);
 }
 
+/// Bulk-inserts `new_video` notifications for all subscribers in one set-based query
+/// and pushes live SSE events without per-subscriber N+1 round-trips.
+pub async fn notify_subscribers_new_video(
+    state: &AppState,
+    uploader_id: Uuid,
+    video_id: Uuid,
+    video_title: &str,
+    video_thumbnail: Option<&str>,
+) {
+    let Some(db) = &state.db else { return };
+
+    let inserted = sqlx::query_as::<_, (Uuid, Uuid, Option<DateTime<Utc>>)>(
+        "INSERT INTO notifications (recipient_id, sender_id, type, video_id)
+         SELECT s.subscriber_id, $1, 'new_video'::notification_type, $2
+         FROM subscriptions s
+         WHERE s.subscribed_to_id = $1 AND s.subscriber_id <> $1
+         RETURNING id, recipient_id, created_at",
+    )
+    .bind(uploader_id)
+    .bind(video_id)
+    .fetch_all(db)
+    .await;
+
+    let Ok(rows) = inserted else {
+        return;
+    };
+    if rows.is_empty() {
+        return;
+    }
+
+    let sender = sqlx::query_as::<_, (String, Option<String>)>(
+        "SELECT username, avatar FROM users WHERE id = $1",
+    )
+    .bind(uploader_id)
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten();
+    let (sender_username, sender_avatar) =
+        sender.map(|(u, a)| (Some(u), a)).unwrap_or((None, None));
+
+    let recipient_ids: Vec<Uuid> = rows.iter().map(|r| r.1).collect();
+    let unread_rows = sqlx::query_as::<_, (Uuid, i64)>(
+        "SELECT recipient_id, COUNT(*)::bigint
+         FROM notifications
+         WHERE recipient_id = ANY($1) AND is_read = false
+         GROUP BY recipient_id",
+    )
+    .bind(&recipient_ids)
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+    let unread_map: std::collections::HashMap<Uuid, i64> = unread_rows.into_iter().collect();
+
+    for (nid, recipient_id, created_at) in rows {
+        let unread = unread_map.get(&recipient_id).copied().unwrap_or(1);
+        let notif = format_notif(NotifRow {
+            id: nid,
+            sender_id: uploader_id,
+            notif_type: "new_video".to_string(),
+            video_id: Some(video_id),
+            comment_id: None,
+            is_read: Some(false),
+            created_at,
+            sender_username: sender_username.clone(),
+            sender_avatar: sender_avatar.clone(),
+            video_title: Some(video_title.to_string()),
+            video_thumbnail: video_thumbnail.map(ToOwned::to_owned),
+            comment_text: None,
+        });
+        let payload = json!({
+            "event": "new_notification",
+            "notification": notif,
+            "unreadCount": unread,
+        })
+        .to_string();
+        state.send_whisper(recipient_id, payload);
+    }
+}
+
 fn push_event(state: &AppState, user_id: Uuid, event_name: &str, mut body: Value) {
     body["event"] = json!(event_name);
     state.send_whisper(user_id, body.to_string());

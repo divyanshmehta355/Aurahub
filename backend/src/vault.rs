@@ -4,40 +4,131 @@ use std::time::Duration;
 
 use redis::AsyncCommands;
 use redis::aio::ConnectionManager;
-use sqlx::postgres::PgPoolOptions;
-use sqlx::{Connection, PgConnection, PgPool};
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{Connection, Executor, PgConnection, PgPool};
 use tracing::info;
 use uuid::Uuid;
 
 const SCHEMA_SQL: &str = include_str!("../schema.sql");
 
-pub async fn connect_postgres(database_url: &str) -> Result<PgPool, sqlx::Error> {
-    // Run a single direct connection check first so DNS/TLS/auth errors surface
-    // immediately instead of being masked by SQLx's `pool timed out`.
-    let probe = PgConnection::connect(database_url).await?;
-    let _ = probe.close().await;
+/// Versioned performance indexes & redundant-index cleanups run outside transactions (`CONCURRENTLY`).
+const PERF_INDEX_STATEMENTS: &[&str] = &[
+    // Reverse & partial FK / lookup indexes
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_subscriptions_subscribed_to_id ON subscriptions(subscribed_to_id)",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_user_activities_video_likes ON user_activities(video_id) WHERE interaction_type = 'like'",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_playlist_videos_video_id ON playlist_videos(video_id)",
+    // Notifications composite & FK indexes
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_recipient_created ON notifications(recipient_id, created_at DESC)",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_recipient_unread ON notifications(recipient_id) WHERE is_read = false",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_sender_id ON notifications(sender_id)",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_video_id ON notifications(video_id)",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_comment_id ON notifications(comment_id)",
+    // Scoped chronological indexes matching WHERE user_id = $1 ORDER BY ... DESC
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_watch_history_user_updated ON watch_history(user_id, updated_at DESC)",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_watch_later_user_created ON watch_later(user_id, created_at DESC)",
+    // Comments composite & author FK index
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_comments_video_top_created ON comments(video_id, created_at DESC) WHERE parent_comment_id IS NULL",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_comments_author_id ON comments(author_id)",
+    // Video feed, creator studio, and Forager normalized-title lookup
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_videos_public_feed ON videos(is_adult, is_short, created_at DESC) WHERE visibility = 'public'",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_videos_uploader_created ON videos(uploader_id, created_at DESC)",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_videos_norm_title ON videos(LOWER(TRIM(title)))",
+    // Username trigram search for autocomplete
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_users_username_trgm ON users USING GIN (username gin_trgm_ops)",
+    // Drop unused / superseded single-column indexes
+    "DROP INDEX CONCURRENTLY IF EXISTS idx_videos_description_trgm",
+    "DROP INDEX CONCURRENTLY IF EXISTS idx_watch_history_updated_at",
+    "DROP INDEX CONCURRENTLY IF EXISTS idx_watch_later_created_at",
+    "DROP INDEX CONCURRENTLY IF EXISTS idx_videos_visibility",
+];
 
+pub async fn connect_postgres(database_url: &str) -> Result<PgPool, sqlx::Error> {
+    let connect_opts: PgConnectOptions = database_url.parse()?;
     let pool = PgPoolOptions::new()
         .max_connections(10)
         .min_connections(1)
-        .acquire_timeout(Duration::from_secs(30))
+        .acquire_timeout(Duration::from_secs(5))
         .idle_timeout(Duration::from_secs(300))
-        .max_lifetime(Duration::from_secs(300))
-        .connect(database_url)
+        .max_lifetime(Duration::from_secs(1800))
+        .after_connect(|conn, _meta| {
+            Box::pin(async move {
+                conn.execute(
+                    "SET statement_timeout = '5s'; \
+                     SET lock_timeout = '2s'; \
+                     SET idle_in_transaction_session_timeout = '10s';",
+                )
+                .await?;
+                Ok(())
+            })
+        })
+        .connect_with(connect_opts)
         .await?;
 
     sqlx::query("SELECT 1").execute(&pool).await?;
     Ok(pool)
 }
 
-/// Idempotently initializes schema, enums, extensions, and indexes from backend/db/schema.sql.
-pub async fn ensure_schema(pool: &PgPool) -> Result<(), sqlx::Error> {
-    info!("[Database] Verifying database schema and enums...");
-    for stmt in split_sql_statements(SCHEMA_SQL) {
-        sqlx::query(&stmt).execute(pool).await?;
+/// Runs versioned migrations once on a dedicated connection (without the pool's 5s statement timeout)
+/// so `ALTER TABLE` never runs on every boot and `CREATE INDEX CONCURRENTLY` does not block writes.
+pub async fn ensure_schema(database_url: &str) -> Result<(), sqlx::Error> {
+    info!("[Database] Verifying database schema and migrations...");
+    // Run a direct connection check first so DNS/TLS/auth errors surface immediately
+    // and migrations run outside the pooled 5s statement_timeout.
+    let mut conn = PgConnection::connect(database_url).await?;
+
+    let result: Result<(), sqlx::Error> = async {
+        sqlx::query(
+            "CREATE TABLE IF NOT EXISTS schema_migrations (
+                version TEXT PRIMARY KEY,
+                applied_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )",
+        )
+        .execute(&mut conn)
+        .await?;
+
+        if !is_migration_applied(&mut conn, "001_initial_schema").await? {
+            info!("[Database] Applying migration 001_initial_schema...");
+            for stmt in split_sql_statements(SCHEMA_SQL) {
+                sqlx::query(&stmt).execute(&mut conn).await?;
+            }
+            sqlx::query(
+                "INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING",
+            )
+            .bind("001_initial_schema")
+            .execute(&mut conn)
+            .await?;
+        }
+
+        if !is_migration_applied(&mut conn, "002_perf_indexes").await? {
+            info!("[Database] Applying migration 002_perf_indexes (CONCURRENTLY)...");
+            for stmt in PERF_INDEX_STATEMENTS {
+                sqlx::query(stmt).execute(&mut conn).await?;
+            }
+            sqlx::query(
+                "INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING",
+            )
+            .bind("002_perf_indexes")
+            .execute(&mut conn)
+            .await?;
+        }
+
+        Ok(())
     }
+    .await;
+
+    let _ = conn.close().await;
+    result?;
     info!("[Database] Database schema verified successfully.");
     Ok(())
+}
+
+async fn is_migration_applied(conn: &mut PgConnection, version: &str) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = $1)",
+    )
+    .bind(version)
+    .fetch_one(conn)
+    .await
 }
 
 /// Splits raw SQL into executable statements while preserving DO $$ ... $$ blocks.

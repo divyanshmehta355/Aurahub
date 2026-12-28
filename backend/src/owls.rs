@@ -57,44 +57,70 @@ async fn flush_views(
     pending_users: &mut HashSet<(Uuid, Uuid)>,
 ) {
     let counts = std::mem::take(pending_counts);
-    for (vid, delta) in counts {
-        if let Err(err) = sqlx::query("UPDATE videos SET views = views + $2 WHERE id = $1")
-            .bind(vid)
-            .bind(delta)
-            .execute(db)
-            .await
+    if !counts.is_empty() {
+        // Sort by video_id to ensure deterministic lock ordering and avoid deadlocks.
+        let mut sorted_counts: Vec<(Uuid, i32)> = counts.into_iter().collect();
+        sorted_counts.sort_unstable_by_key(|(vid, _)| *vid);
+        let (vids, deltas): (Vec<Uuid>, Vec<i32>) = sorted_counts.iter().copied().unzip();
+
+        if let Err(err) = sqlx::query(
+            "UPDATE videos v SET views = v.views + d.delta
+             FROM unnest($1::uuid[], $2::int[]) AS d(id, delta)
+             WHERE v.id = d.id",
+        )
+        .bind(&vids)
+        .bind(&deltas)
+        .execute(db)
+        .await
         {
-            warn!("[ViewsFlusher] Failed to flush +{delta} views for {vid}: {err}");
-            if pending_counts.len() < MAX_PENDING_USERS {
-                *pending_counts.entry(vid).or_insert(0) += delta;
+            warn!(
+                "[ViewsFlusher] Failed to batch flush view counts ({} videos): {err}",
+                sorted_counts.len()
+            );
+            for (vid, delta) in sorted_counts {
+                if pending_counts.len() < MAX_PENDING_USERS || pending_counts.contains_key(&vid) {
+                    *pending_counts.entry(vid).or_insert(0) += delta;
+                }
             }
         }
     }
 
     let users = std::mem::take(pending_users);
-    for (uid, vid) in users {
+    if !users.is_empty() {
+        // Sort by (user_id, video_id) to ensure deterministic lock ordering.
+        let mut sorted_users: Vec<(Uuid, Uuid)> = users.into_iter().collect();
+        sorted_users.sort_unstable();
+        let (uids, vids): (Vec<Uuid>, Vec<Uuid>) = sorted_users.iter().copied().unzip();
+
         let act_res = sqlx::query(
             "INSERT INTO user_activities (user_id, video_id, interaction_type)
-             VALUES ($1, $2, 'view'::interaction_type)
+             SELECT u.uid, u.vid, 'view'::interaction_type
+             FROM unnest($1::uuid[], $2::uuid[]) AS u(uid, vid)
              ON CONFLICT (user_id, video_id, interaction_type) DO UPDATE SET updated_at = CURRENT_TIMESTAMP",
         )
-        .bind(uid)
-        .bind(vid)
+        .bind(&uids)
+        .bind(&vids)
         .execute(db)
         .await;
         let hist_res = sqlx::query(
             "INSERT INTO watch_history (user_id, video_id)
-             VALUES ($1, $2)
+             SELECT u.uid, u.vid
+             FROM unnest($1::uuid[], $2::uuid[]) AS u(uid, vid)
              ON CONFLICT (user_id, video_id) DO UPDATE SET updated_at = CURRENT_TIMESTAMP",
         )
-        .bind(uid)
-        .bind(vid)
+        .bind(&uids)
+        .bind(&vids)
         .execute(db)
         .await;
         if let Err(err) = act_res.and(hist_res) {
-            warn!("[ViewsFlusher] Failed to flush view history for ({uid}, {vid}): {err}");
-            if pending_users.len() < MAX_PENDING_USERS {
-                pending_users.insert((uid, vid));
+            warn!(
+                "[ViewsFlusher] Failed to batch flush view history ({} pairs): {err}",
+                sorted_users.len()
+            );
+            for pair in sorted_users {
+                if pending_users.len() < MAX_PENDING_USERS {
+                    pending_users.insert(pair);
+                }
             }
         }
     }

@@ -23,7 +23,7 @@ use crate::courier::{
     BatchUploadJobEvent, TOPIC_BATCH_UPLOAD_JOBS, TOPIC_VIDEO_LIFECYCLE, VideoLifecycleEvent,
 };
 use crate::doors::json_msg;
-use crate::doors::whispers::create_and_whisper;
+use crate::doors::whispers::notify_subscribers_new_video;
 use crate::heart::AppState;
 use crate::lantern::VideoDocument;
 use crate::stream_buddy::{
@@ -421,11 +421,11 @@ pub async fn create_record(
             .index_video(&VideoDocument {
                 id: vid_str.clone(),
                 file_id: video_id.clone(),
-                title: enriched_title,
+                title: enriched_title.clone(),
                 description: enriched_desc,
                 category,
                 tags: enriched_tags,
-                thumbnail_url: enriched_thumb.unwrap_or_default(),
+                thumbnail_url: enriched_thumb.clone().unwrap_or_default(),
                 views: 0,
                 is_short,
                 is_adult,
@@ -448,19 +448,18 @@ pub async fn create_record(
 
     if vis == "public" {
         let state_bg = state.clone();
-        let db_bg = db.clone();
         let uploader = auth.user_id;
+        let notif_title = enriched_title;
+        let notif_thumb = enriched_thumb;
         tokio::spawn(async move {
-            let subs = sqlx::query_scalar::<_, Uuid>(
-                "SELECT subscriber_id FROM subscriptions WHERE subscribed_to_id = $1",
+            notify_subscribers_new_video(
+                &state_bg,
+                uploader,
+                vid,
+                &notif_title,
+                notif_thumb.as_deref(),
             )
-            .bind(uploader)
-            .fetch_all(&db_bg)
-            .await
-            .unwrap_or_default();
-            for sub_id in subs {
-                create_and_whisper(&state_bg, sub_id, uploader, "new_video", Some(vid), None).await;
-            }
+            .await;
         });
     }
 

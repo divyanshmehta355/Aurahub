@@ -43,6 +43,10 @@ async fn main() {
         std::process::exit(1);
     }
 
+    if let Err(err) = vault::ensure_schema(&cfg.database_url).await {
+        error!("Failed to ensure database schema: {err}");
+        std::process::exit(1);
+    }
     let pool = match vault::connect_postgres(&cfg.database_url).await {
         Ok(p) => p,
         Err(err) => {
@@ -50,10 +54,6 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    if let Err(err) = vault::ensure_schema(&pool).await {
-        error!("Failed to ensure database schema: {err}");
-        std::process::exit(1);
-    }
 
     let redis_client = match redis::Client::open(cfg.valkey_url.as_str()) {
         Ok(c) => c,
