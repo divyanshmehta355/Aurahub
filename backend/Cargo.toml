@@ -15,7 +15,7 @@ hex = "0.4"
 jsonwebtoken = "9"
 krafka = { version = "0.41", default-features = false, features = ["rustls-aws-lc-rs", "native-tls-roots"] }
 mongodb = "3.11"
-redis = { version = "0.29", features = ["tokio-comp", "tokio-rustls-comp", "connection-manager"] }
+redis = { version = "1.8", features = ["tokio-comp", "tokio-rustls-comp", "connection-manager"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart", "stream"] }
 rustls = { version = "0.23", features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
