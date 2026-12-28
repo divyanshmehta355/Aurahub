@@ -34,11 +34,29 @@ struct VideoRow {
     description: Option<String>,
     thumbnail_url: Option<String>,
     category: Option<String>,
+    #[allow(dead_code)]
     tags: Option<Vec<String>>,
     visibility: Option<String>,
     uploader_id: Uuid,
     uploader_username: Option<String>,
     uploader_avatar: Option<String>,
+    is_short: Option<bool>,
+    is_adult: Option<bool>,
+    views: Option<i32>,
+    created_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, FromRow)]
+struct UpdatedVideoRow {
+    id: Uuid,
+    file_id: String,
+    title: String,
+    description: Option<String>,
+    thumbnail_url: Option<String>,
+    category: Option<String>,
+    tags: Option<Vec<String>>,
+    visibility: Option<String>,
+    uploader_id: Uuid,
     is_short: Option<bool>,
     is_adult: Option<bool>,
     views: Option<i32>,
@@ -751,6 +769,31 @@ pub async fn get_video(
         return json_msg(StatusCode::FORBIDDEN, "This video is private");
     }
 
+    let is_adult = d.is_adult.unwrap_or(false);
+    if is_adult && !is_uploader {
+        let allowed = if let Some(v) = viewer.as_ref() {
+            v.is_admin
+                || sqlx::query_scalar::<_, Option<bool>>(
+                    "SELECT show_adult_content FROM users WHERE id = $1",
+                )
+                .bind(v.user_id)
+                .fetch_optional(db)
+                .await
+                .ok()
+                .flatten()
+                .flatten()
+                .unwrap_or(false)
+        } else {
+            false
+        };
+        if !allowed {
+            return json_msg(
+                StatusCode::FORBIDDEN,
+                "This video is restricted to 18+ accounts",
+            );
+        }
+    }
+
     let mut streamtape_url = d.streamtape_url.unwrap_or_default();
     if !d.file_id.is_empty() {
         streamtape_url = format!("https://streamtape.com/e/{}/", d.file_id);
@@ -758,7 +801,6 @@ pub async fn get_video(
         streamtape_url = streamtape_url.replacen("streamtape.com/v/", "streamtape.com/e/", 1);
     }
 
-    let is_adult = d.is_adult.unwrap_or(false);
     let tmdb = if is_adult {
         Value::Null
     } else {
@@ -798,7 +840,8 @@ pub async fn get_video(
         "likesCount": d.likes_count,
         "commentCount": d.comment_count,
         "isLiked": d.is_liked,
-        "isAdult": d.is_adult.unwrap_or(false),
+        "isAdult": is_adult,
+        "visibility": d.visibility.unwrap_or_else(|| "public".to_string()),
         "category": d.category.unwrap_or_default(),
         "tags": d.tags.unwrap_or_default(),
         "tmdb": tmdb,
@@ -864,7 +907,7 @@ pub async fn update_video(
     };
 
     let title_opt = (!req.title.is_empty()).then_some(req.title);
-    let updated = sqlx::query_as::<_, VideoRow>(
+    let updated = sqlx::query_as::<_, UpdatedVideoRow>(
         "UPDATE videos SET
             title       = COALESCE($2, title),
             description = COALESCE($3, description),
@@ -875,7 +918,7 @@ pub async fn update_video(
             updated_at  = CURRENT_TIMESTAMP
          WHERE id = $1
          RETURNING id, file_id, title, description, thumbnail_url, category, tags,
-                   visibility::text AS visibility, is_short, is_adult, views, created_at",
+                   visibility::text AS visibility, uploader_id, is_short, is_adult, views, created_at",
     )
     .bind(video_id)
     .bind(title_opt)
@@ -892,6 +935,13 @@ pub async fn update_video(
     };
 
     if let Some(os) = &state.opensearch {
+        let uploader_username = sqlx::query_scalar::<_, String>("SELECT username FROM users WHERE id = $1")
+            .bind(v.uploader_id)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default();
         let _ = os
             .index_video(&VideoDocument {
                 id: v.id.to_string(),
@@ -905,8 +955,8 @@ pub async fn update_video(
                 is_short: v.is_short.unwrap_or(false),
                 is_adult: v.is_adult.unwrap_or(false),
                 visibility: v.visibility.clone().unwrap_or_else(|| "public".to_string()),
-                uploader_id: auth.user_id.to_string(),
-                uploader_username: String::new(),
+                uploader_id: v.uploader_id.to_string(),
+                uploader_username,
                 created_at: v.created_at,
             })
             .await;

@@ -89,6 +89,96 @@ fn parse_uuids(ids: &[String]) -> Option<Vec<Uuid>> {
     ids.iter().map(|s| Uuid::parse_str(s).ok()).collect()
 }
 
+async fn sync_bulk_videos_to_search(
+    state: &AppState,
+    db: &sqlx::PgPool,
+    owner_id: Uuid,
+    ids: &[Uuid],
+) {
+    if ids.is_empty() || (state.courier.is_none() && state.opensearch.is_none()) {
+        return;
+    }
+    let updated_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM videos WHERE uploader_id = $1 AND id = ANY($2)",
+    )
+    .bind(owner_id)
+    .bind(ids)
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+
+    if let Some(courier) = &state.courier {
+        for vid in &updated_ids {
+            let vid_str = vid.to_string();
+            let _ = courier
+                .publish(
+                    TOPIC_VIDEO_LIFECYCLE,
+                    &vid_str,
+                    &VideoLifecycleEvent {
+                        action: "updated".to_string(),
+                        video_id: vid_str.clone(),
+                        timestamp: Utc::now(),
+                    },
+                )
+                .await;
+        }
+    } else if let Some(os) = &state.opensearch
+        && !updated_ids.is_empty()
+    {
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                String,
+                Option<String>,
+                Option<String>,
+                Option<Vec<String>>,
+                Option<String>,
+                Option<i32>,
+                Option<bool>,
+                Option<bool>,
+                Option<String>,
+                Uuid,
+                Option<String>,
+                Option<DateTime<Utc>>,
+            ),
+        >(
+            "SELECT v.id, v.file_id, v.title, v.description, v.category, v.tags, v.thumbnail_url,
+                    v.views, v.is_short, v.is_adult, v.visibility::text, v.uploader_id,
+                    u.username, v.created_at
+             FROM videos v LEFT JOIN users u ON u.id = v.uploader_id
+             WHERE v.uploader_id = $1 AND v.id = ANY($2)",
+        )
+        .bind(owner_id)
+        .bind(&updated_ids)
+        .fetch_all(db)
+        .await
+        .unwrap_or_default();
+
+        for r in rows {
+            let _ = os
+                .index_video(&crate::lantern::VideoDocument {
+                    id: r.0.to_string(),
+                    file_id: r.1,
+                    title: r.2,
+                    description: r.3.unwrap_or_default(),
+                    category: r.4.unwrap_or_default(),
+                    tags: r.5.unwrap_or_default(),
+                    thumbnail_url: r.6.unwrap_or_default(),
+                    views: r.7.unwrap_or(0),
+                    is_short: r.8.unwrap_or(false),
+                    is_adult: r.9.unwrap_or(false),
+                    visibility: r.10.unwrap_or_else(|| "public".to_string()),
+                    uploader_id: r.11.to_string(),
+                    uploader_username: r.12.unwrap_or_default(),
+                    created_at: r.13,
+                })
+                .await;
+        }
+    }
+}
+
 /// `GET /api/creator/dashboard`
 pub async fn dashboard(
     State(state): State<AppState>,
@@ -407,6 +497,7 @@ pub async fn bulk_update_visibility(
         );
     }
 
+    sync_bulk_videos_to_search(&state, db, auth.user_id, &ids).await;
     invalidate_feed_cache(&state.cache).await;
     Json(json!({ "message": "Videos updated successfully" })).into_response()
 }
@@ -447,6 +538,7 @@ pub async fn bulk_update_adult(
         );
     }
 
+    sync_bulk_videos_to_search(&state, db, auth.user_id, &ids).await;
     invalidate_feed_cache(&state.cache).await;
     Json(json!({ "message": "Videos adult rating updated successfully" })).into_response()
 }

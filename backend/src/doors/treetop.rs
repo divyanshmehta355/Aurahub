@@ -414,6 +414,13 @@ pub async fn update_video(
     };
 
     if let Some(os) = &state.opensearch {
+        let uploader_username = sqlx::query_scalar::<_, String>("SELECT username FROM users WHERE id = $1")
+            .bind(u.11)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default();
         let _ = os
             .index_video(&VideoDocument {
                 id: u.0.to_string(),
@@ -428,7 +435,7 @@ pub async fn update_video(
                 is_adult: u.9.unwrap_or(false),
                 visibility: u.10.unwrap_or_else(|| "public".to_string()),
                 uploader_id: u.11.to_string(),
-                uploader_username: String::new(),
+                uploader_username,
                 created_at: u.12,
             })
             .await;

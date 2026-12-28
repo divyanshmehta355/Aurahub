@@ -1,6 +1,6 @@
 //! Owls — background workers (views flusher, OpenSearch indexer, batch uploader, auto-refresher).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,6 +12,8 @@ use tracing::{info, warn};
 use uuid::Uuid;
 
 const BATCH_UPLOAD_CONCURRENCY: usize = 6;
+const MAX_PENDING_USERS: usize = 5_000;
+const MAX_WORKER_RETRIES: u32 = 3;
 
 use crate::courier::{
     BatchUploadJobEvent, GROUP_BATCH_UPLOAD_JOBS, GROUP_OPENSEARCH_INDEXER, GROUP_VIEWS_FLUSHER,
@@ -43,6 +45,55 @@ pub fn spawn_all(state: AppState, shutdown: watch::Receiver<bool>) -> Vec<JoinHa
     handles
 }
 
+async fn flush_views(
+    db: &sqlx::PgPool,
+    pending_counts: &mut HashMap<Uuid, i32>,
+    pending_users: &mut HashSet<(Uuid, Uuid)>,
+) {
+    let counts = std::mem::take(pending_counts);
+    for (vid, delta) in counts {
+        if let Err(err) = sqlx::query("UPDATE videos SET views = views + $2 WHERE id = $1")
+            .bind(vid)
+            .bind(delta)
+            .execute(db)
+            .await
+        {
+            warn!("[ViewsFlusher] Failed to flush +{delta} views for {vid}: {err}");
+            if pending_counts.len() < MAX_PENDING_USERS {
+                *pending_counts.entry(vid).or_insert(0) += delta;
+            }
+        }
+    }
+
+    let users = std::mem::take(pending_users);
+    for (uid, vid) in users {
+        let act_res = sqlx::query(
+            "INSERT INTO user_activities (user_id, video_id, interaction_type)
+             VALUES ($1, $2, 'view'::interaction_type)
+             ON CONFLICT (user_id, video_id, interaction_type) DO UPDATE SET updated_at = CURRENT_TIMESTAMP",
+        )
+        .bind(uid)
+        .bind(vid)
+        .execute(db)
+        .await;
+        let hist_res = sqlx::query(
+            "INSERT INTO watch_history (user_id, video_id)
+             VALUES ($1, $2)
+             ON CONFLICT (user_id, video_id) DO UPDATE SET updated_at = CURRENT_TIMESTAMP",
+        )
+        .bind(uid)
+        .bind(vid)
+        .execute(db)
+        .await;
+        if let Err(err) = act_res.and(hist_res) {
+            warn!("[ViewsFlusher] Failed to flush view history for ({uid}, {vid}): {err}");
+            if pending_users.len() < MAX_PENDING_USERS {
+                pending_users.insert((uid, vid));
+            }
+        }
+    }
+}
+
 async fn run_views_flusher(state: AppState, mut shutdown: watch::Receiver<bool>) {
     let (Some(courier), Some(db)) = (&state.courier, &state.db) else {
         return;
@@ -65,7 +116,7 @@ async fn run_views_flusher(state: AppState, mut shutdown: watch::Receiver<bool>)
     info!("[ViewsFlusher] Listening on {TOPIC_VIDEO_VIEWS} (group: {GROUP_VIEWS_FLUSHER})");
 
     let mut pending_counts: HashMap<Uuid, i32> = HashMap::new();
-    let mut pending_users: Vec<(Uuid, Uuid)> = Vec::new();
+    let mut pending_users: HashSet<(Uuid, Uuid)> = HashSet::new();
     let mut ticker = tokio::time::interval(Duration::from_secs(5));
 
     loop {
@@ -75,33 +126,7 @@ async fn run_views_flusher(state: AppState, mut shutdown: watch::Receiver<bool>)
                 if pending_counts.is_empty() && pending_users.is_empty() {
                     continue;
                 }
-                for (vid, delta) in pending_counts.drain() {
-                    let _ = sqlx::query("UPDATE videos SET views = views + $2 WHERE id = $1")
-                        .bind(vid)
-                        .bind(delta)
-                        .execute(db)
-                        .await;
-                }
-                for (uid, vid) in pending_users.drain(..) {
-                    let _ = sqlx::query(
-                        "INSERT INTO user_activities (user_id, video_id, interaction_type)
-                         VALUES ($1, $2, 'view'::interaction_type)
-                         ON CONFLICT (user_id, video_id, interaction_type) DO UPDATE SET updated_at = CURRENT_TIMESTAMP",
-                    )
-                    .bind(uid)
-                    .bind(vid)
-                    .execute(db)
-                    .await;
-                    let _ = sqlx::query(
-                        "INSERT INTO watch_history (user_id, video_id)
-                         VALUES ($1, $2)
-                         ON CONFLICT (user_id, video_id) DO UPDATE SET updated_at = CURRENT_TIMESTAMP",
-                    )
-                    .bind(uid)
-                    .bind(vid)
-                    .execute(db)
-                    .await;
-                }
+                flush_views(db, &mut pending_counts, &mut pending_users).await;
             }
             msg = consumer.recv() => {
                 match msg {
@@ -110,9 +135,13 @@ async fn run_views_flusher(state: AppState, mut shutdown: watch::Receiver<bool>)
                             && let Ok(ev) = serde_json::from_str::<VideoViewEvent>(raw)
                             && let Ok(vid) = Uuid::parse_str(&ev.video_id)
                         {
-                            *pending_counts.entry(vid).or_insert(0) += 1;
-                            if let Ok(uid) = Uuid::parse_str(&ev.user_id) {
-                                pending_users.push((uid, vid));
+                            if pending_counts.len() < MAX_PENDING_USERS || pending_counts.contains_key(&vid) {
+                                *pending_counts.entry(vid).or_insert(0) += 1;
+                            }
+                            if let Ok(uid) = Uuid::parse_str(&ev.user_id)
+                                && pending_users.len() < MAX_PENDING_USERS
+                            {
+                                pending_users.insert((uid, vid));
                             }
                         }
                     }
@@ -124,6 +153,9 @@ async fn run_views_flusher(state: AppState, mut shutdown: watch::Receiver<bool>)
                 }
             }
         }
+    }
+    if !pending_counts.is_empty() || !pending_users.is_empty() {
+        flush_views(db, &mut pending_counts, &mut pending_users).await;
     }
     let _ = consumer.close().await;
 }
@@ -161,7 +193,20 @@ async fn run_opensearch_indexer(state: AppState, mut shutdown: watch::Receiver<b
                     continue;
                 };
                 if ev.action == "deleted" {
-                    let _ = os.delete_video(&ev.video_id).await;
+                    let mut backoff = Duration::from_millis(250);
+                    for attempt in 1..=MAX_WORKER_RETRIES {
+                        match os.delete_video(&ev.video_id).await {
+                            Ok(()) => break,
+                            Err(err) if attempt < MAX_WORKER_RETRIES => {
+                                warn!("[OpenSearchIndexer] delete retry {attempt}/{MAX_WORKER_RETRIES} for {}: {err}", ev.video_id);
+                                tokio::time::sleep(backoff).await;
+                                backoff *= 2;
+                            }
+                            Err(err) => {
+                                warn!("[OpenSearchIndexer] delete failed permanently for {}: {err}", ev.video_id);
+                            }
+                        }
+                    }
                     continue;
                 }
                 let Ok(vid) = Uuid::parse_str(&ev.video_id) else {
@@ -196,24 +241,38 @@ async fn run_opensearch_indexer(state: AppState, mut shutdown: watch::Receiver<b
                 .fetch_optional(db)
                 .await;
                 if let Ok(Some(r)) = row {
-                    let _ = os
-                        .index_video(&VideoDocument {
-                            id: r.0.to_string(),
-                            file_id: r.1,
-                            title: r.2,
-                            description: r.3.unwrap_or_default(),
-                            category: r.4.unwrap_or_default(),
-                            tags: r.5.unwrap_or_default(),
-                            thumbnail_url: r.6.unwrap_or_default(),
-                            views: r.7.unwrap_or(0),
-                            is_short: r.8.unwrap_or(false),
-                            is_adult: r.9.unwrap_or(false),
-                            visibility: r.10.unwrap_or_else(|| "public".to_string()),
-                            uploader_id: r.11.to_string(),
-                            uploader_username: r.12.unwrap_or_default(),
-                            created_at: r.13,
-                        })
-                        .await;
+                    let doc = VideoDocument {
+                        id: r.0.to_string(),
+                        file_id: r.1,
+                        title: r.2,
+                        description: r.3.unwrap_or_default(),
+                        category: r.4.unwrap_or_default(),
+                        tags: r.5.unwrap_or_default(),
+                        thumbnail_url: r.6.unwrap_or_default(),
+                        views: r.7.unwrap_or(0),
+                        is_short: r.8.unwrap_or(false),
+                        is_adult: r.9.unwrap_or(false),
+                        visibility: r.10.unwrap_or_else(|| "public".to_string()),
+                        uploader_id: r.11.to_string(),
+                        uploader_username: r.12.unwrap_or_default(),
+                        created_at: r.13,
+                    };
+                    let mut backoff = Duration::from_millis(250);
+                    for attempt in 1..=MAX_WORKER_RETRIES {
+                        match os.index_video(&doc).await {
+                            Ok(()) => break,
+                            Err(err) if attempt < MAX_WORKER_RETRIES => {
+                                warn!("[OpenSearchIndexer] index retry {attempt}/{MAX_WORKER_RETRIES} for {}: {err}", doc.id);
+                                tokio::time::sleep(backoff).await;
+                                backoff *= 2;
+                            }
+                            Err(err) => {
+                                warn!("[OpenSearchIndexer] index failed permanently for {}: {err}", doc.id);
+                            }
+                        }
+                    }
+                } else if let Err(err) = row {
+                    warn!("[OpenSearchIndexer] DB query failed for {vid}: {err}");
                 }
             }
             Ok(None) => break,
@@ -313,21 +372,32 @@ async fn process_batch_job(state: AppState, job: BatchUploadJobEvent) {
         _ => "public",
     };
     let stream_url = format!("https://streamtape.com/e/{link_id}/");
-    let saved = sqlx::query_scalar::<_, Uuid>(
-        "INSERT INTO videos (title, file_id, category, visibility, uploader_id, is_short, is_adult, streamtape_url, streamtape_status)
-         VALUES ($1, $2, $3, $4::video_visibility, $5, $6, $7, $8, 'active'::streamtape_status)
-         RETURNING id",
-    )
-    .bind(&job.title)
-    .bind(&link_id)
-    .bind((!job.category.is_empty()).then_some(job.category.clone()))
-    .bind(vis)
-    .bind(user_id)
-    .bind(job.is_short)
-    .bind(job.is_adult)
-    .bind(&stream_url)
-    .fetch_one(db)
-    .await;
+    let mut saved = Err(sqlx::Error::RowNotFound);
+    for attempt in 1..=MAX_WORKER_RETRIES {
+        saved = sqlx::query_scalar::<_, Uuid>(
+            "INSERT INTO videos (title, file_id, category, visibility, uploader_id, is_short, is_adult, streamtape_url, streamtape_status)
+             VALUES ($1, $2, $3, $4::video_visibility, $5, $6, $7, $8, 'active'::streamtape_status)
+             ON CONFLICT (file_id) DO UPDATE SET updated_at = videos.updated_at
+             RETURNING id",
+        )
+        .bind(&job.title)
+        .bind(&link_id)
+        .bind((!job.category.is_empty()).then_some(job.category.clone()))
+        .bind(vis)
+        .bind(user_id)
+        .bind(job.is_short)
+        .bind(job.is_adult)
+        .bind(&stream_url)
+        .fetch_one(db)
+        .await;
+        if saved.is_ok() {
+            break;
+        }
+        if attempt < MAX_WORKER_RETRIES {
+            warn!("[BatchUploadWorker] DB insert retry {attempt}/{MAX_WORKER_RETRIES} for {}", job.job_id);
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
 
     match saved {
         Ok(vid) => {
