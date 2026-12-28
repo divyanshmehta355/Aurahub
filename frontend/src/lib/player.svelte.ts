@@ -1,5 +1,6 @@
 import { createContext } from 'svelte';
 import { goto } from '$app/navigation';
+import { fetchApi } from '#lib/postbox';
 import type { Player as PlayerJsInstance } from 'player.js';
 
 export interface ActiveTrack {
@@ -20,8 +21,20 @@ export interface NextTrack {
 const RESUME_KEY = 'aurahub_player_resume';
 const AUTOPLAY_KEY = 'aurahub_autoplay_next';
 const MAX_RESUME_ENTRIES = 200;
-const SAVE_INTERVAL_MS = 3000;
+const LOCAL_SAVE_INTERVAL_MS = 3000;
+const REMOTE_SAVE_INTERVAL_MS = 10000;
 const AUTO_NEXT_SECONDS = 5;
+
+interface WatchProgressResponse {
+	positionSeconds?: number;
+	durationSeconds?: number;
+	completed?: boolean;
+}
+
+interface MiniPlayerAuthHooks {
+	isAuthenticated: () => boolean;
+	isAuthLoaded?: () => boolean;
+}
 
 type ResumeMap = Record<string, { time: number; updatedAt: number }>;
 
@@ -119,8 +132,107 @@ export class MiniPlayerState {
 	private attachedSrc = '';
 	private attachGen = 0;
 	private lastSavedAt = 0;
+	private lastPersistedVideoId = '';
+	private lastPersistedSecond = -1;
 	private resumedForVideoId = '';
+	private pendingAuthResume = false;
 	private countdownTimer: ReturnType<typeof setInterval> | null = null;
+	private authHooks: MiniPlayerAuthHooks;
+
+	constructor(authHooks: MiniPlayerAuthHooks = { isAuthenticated: () => false }) {
+		this.authHooks = authHooks;
+	}
+
+	private isAuthed(): boolean {
+		return this.authHooks.isAuthenticated();
+	}
+
+	private isAuthResolved(): boolean {
+		return this.authHooks.isAuthLoaded ? this.authHooks.isAuthLoaded() : true;
+	}
+
+	private persistProgress(
+		videoId: string,
+		time: number,
+		duration: number,
+		opts: { ended?: boolean; keepalive?: boolean } = {}
+	) {
+		if (!videoId) return;
+		const ended = !!opts.ended;
+		const safeTime = ended ? 0 : Math.max(0, time);
+		const safeDur = Number.isFinite(duration) && duration > 0 ? duration : 0;
+		const rounded = Math.floor(safeTime);
+
+		if (!ended && safeTime <= 3 && this.lastPersistedVideoId !== videoId) return;
+		if (!ended && this.lastPersistedVideoId === videoId && this.lastPersistedSecond === rounded) {
+			return;
+		}
+
+		this.lastPersistedVideoId = videoId;
+		this.lastPersistedSecond = ended ? -1 : rounded;
+
+		if (this.isAuthed()) {
+			void fetchApi(`/user/progress/${encodeURIComponent(videoId)}`, {
+				method: 'PUT',
+				body: JSON.stringify({
+					positionSeconds: safeTime,
+					durationSeconds: safeDur,
+					completed: ended
+				}),
+				keepalive: !!opts.keepalive
+			}).catch(() => {
+				/* ignore transient network errors during progress sync */
+			});
+		} else {
+			saveResumeTime(videoId, safeTime, safeDur);
+		}
+	}
+
+	private applyResumeSeek(target: number, p: PlayerJsInstance) {
+		if (target <= 3 || !this.canSeek || this.currentTime >= 5) return;
+		const floored = Math.floor(target);
+		p.setCurrentTime(floored);
+		this.currentTime = floored;
+		this.resumedFrom = floored;
+	}
+
+	private resolveInitialResume(gen: number, videoId: string, p: PlayerJsInstance) {
+		if (this.resumedForVideoId === videoId) return;
+		if (!this.isAuthResolved()) {
+			this.pendingAuthResume = true;
+			return;
+		}
+		this.pendingAuthResume = false;
+		this.resumedForVideoId = videoId;
+
+		if (this.isAuthed()) {
+			void fetchApi<WatchProgressResponse>(`/user/progress/${encodeURIComponent(videoId)}`)
+				.then((res) => {
+					if (gen !== this.attachGen || !this.track || this.track.videoId !== videoId) return;
+					if (res && !res.completed && typeof res.positionSeconds === 'number') {
+						this.lastPersistedVideoId = videoId;
+						this.lastPersistedSecond = Math.floor(res.positionSeconds);
+						this.applyResumeSeek(res.positionSeconds, p);
+					}
+				})
+				.catch(() => {
+					/* ignore fetch errors when checking remote resume */
+				});
+		} else {
+			const saved = getSavedTime(videoId);
+			this.applyResumeSeek(saved, p);
+		}
+	}
+
+	onAuthResolved() {
+		if (!this.pendingAuthResume || !this.ready || !this.instance || !this.track) return;
+		this.resolveInitialResume(this.attachGen, this.track.videoId, this.instance);
+	}
+
+	flushProgress(keepalive = false) {
+		if (!this.track || !this.ready) return;
+		this.persistProgress(this.track.videoId, this.currentTime, this.duration, { keepalive });
+	}
 
 	private resetPlaybackState() {
 		this.ready = false;
@@ -137,6 +249,7 @@ export class MiniPlayerState {
 		this.canLoop = false;
 		this.supportsEnded = false;
 		this.supportsProgress = false;
+		this.pendingAuthResume = false;
 		this.cancelCountdown();
 	}
 
@@ -208,14 +321,18 @@ export class MiniPlayerState {
 				p.on('pause', () => {
 					if (gen !== this.attachGen) return;
 					this.playing = false;
-					if (this.track) saveResumeTime(this.track.videoId, this.currentTime, this.duration);
+					if (this.track) {
+						this.persistProgress(this.track.videoId, this.currentTime, this.duration);
+					}
 				});
 			}
 			if (p.supports('event', 'ended')) {
 				p.on('ended', () => {
 					if (gen !== this.attachGen) return;
 					this.playing = false;
-					if (this.track) saveResumeTime(this.track.videoId, 0, this.duration);
+					if (this.track) {
+						this.persistProgress(this.track.videoId, 0, this.duration, { ended: true });
+					}
 					if (!this.loop && this.autoplayNext && this.nextTrack) {
 						this.startCountdown();
 					}
@@ -231,9 +348,10 @@ export class MiniPlayerState {
 						this.duration = val.duration;
 					}
 					const now = Date.now();
-					if (this.track && now - this.lastSavedAt >= SAVE_INTERVAL_MS) {
+					const interval = this.isAuthed() ? REMOTE_SAVE_INTERVAL_MS : LOCAL_SAVE_INTERVAL_MS;
+					if (this.track && now - this.lastSavedAt >= interval) {
 						this.lastSavedAt = now;
-						saveResumeTime(this.track.videoId, this.currentTime, this.duration);
+						this.persistProgress(this.track.videoId, this.currentTime, this.duration);
 					}
 				});
 			}
@@ -255,15 +373,8 @@ export class MiniPlayerState {
 				});
 			}
 
-			if (this.track && this.resumedForVideoId !== this.track.videoId) {
-				this.resumedForVideoId = this.track.videoId;
-				const saved = getSavedTime(this.track.videoId);
-				if (saved > 0 && this.canSeek) {
-					const target = Math.floor(saved);
-					p.setCurrentTime(target);
-					this.currentTime = target;
-					this.resumedFrom = target;
-				}
+			if (this.track) {
+				this.resolveInitialResume(gen, this.track.videoId, p);
 			}
 		});
 	}
@@ -378,12 +489,15 @@ export class MiniPlayerState {
 
 	play(track: ActiveTrack) {
 		if (this.track && this.track.videoId !== track.videoId) {
-			saveResumeTime(this.track.videoId, this.currentTime, this.duration);
+			this.persistProgress(this.track.videoId, this.currentTime, this.duration);
 		}
 		this.track = track;
 		this.docked = false;
 		this.attachedSrc = '';
 		this.resumedForVideoId = '';
+		this.lastSavedAt = 0;
+		this.lastPersistedVideoId = '';
+		this.lastPersistedSecond = -1;
 		this.nextTrack = null;
 		this.resetPlaybackState();
 	}
@@ -397,7 +511,7 @@ export class MiniPlayerState {
 
 	close() {
 		if (this.track) {
-			saveResumeTime(this.track.videoId, this.currentTime, this.duration);
+			this.persistProgress(this.track.videoId, this.currentTime, this.duration);
 		}
 		this.attachGen += 1;
 		this.instance = null;
@@ -406,6 +520,8 @@ export class MiniPlayerState {
 		this.nextTrack = null;
 		this.docked = false;
 		this.slotEl = null;
+		this.lastPersistedVideoId = '';
+		this.lastPersistedSecond = -1;
 		this.resetPlaybackState();
 	}
 }

@@ -1,8 +1,22 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { Maximize2, Pause, Play, Repeat, SkipForward, Volume2, VolumeX, X } from 'lucide-svelte';
 	import { formatPlayerTime, getMiniPlayer } from '#lib/player.svelte';
 
 	const player = getMiniPlayer();
+
+	onMount(() => {
+		const flush = () => player.flushProgress(true);
+		const onVisibility = () => {
+			if (document.visibilityState === 'hidden') flush();
+		};
+		window.addEventListener('pagehide', flush);
+		document.addEventListener('visibilitychange', onVisibility);
+		return () => {
+			window.removeEventListener('pagehide', flush);
+			document.removeEventListener('visibilitychange', onVisibility);
+		};
+	});
 
 	let iframeEl = $state<HTMLIFrameElement | null>(null);
 	let rect = $state<{ top: number; left: number; width: number; height: number } | null>(null);

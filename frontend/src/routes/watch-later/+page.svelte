@@ -44,7 +44,9 @@
 	const removeFromWatchLaterMutation = createMutation(
 		() => ({
 			mutationFn: async (videoId: string) => {
-				await fetchApi(`/user/watch-later/${videoId}`, { method: 'DELETE' });
+				await fetchApi(`/user/watch-later?videoId=${encodeURIComponent(videoId)}`, {
+					method: 'DELETE'
+				});
 			},
 			onSuccess: () => queryClient.invalidateQueries({ queryKey: ['watch-later'] })
 		}),

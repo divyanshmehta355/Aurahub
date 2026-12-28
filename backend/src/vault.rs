@@ -112,6 +112,23 @@ pub async fn ensure_schema(database_url: &str) -> Result<(), sqlx::Error> {
             .await?;
         }
 
+        if !is_migration_applied(&mut conn, "003_watch_progress").await? {
+            info!("[Database] Applying migration 003_watch_progress...");
+            for stmt in [
+                "ALTER TABLE watch_history ADD COLUMN IF NOT EXISTS position_seconds DOUBLE PRECISION NOT NULL DEFAULT 0",
+                "ALTER TABLE watch_history ADD COLUMN IF NOT EXISTS duration_seconds DOUBLE PRECISION NOT NULL DEFAULT 0",
+                "ALTER TABLE watch_history ADD COLUMN IF NOT EXISTS completed BOOLEAN NOT NULL DEFAULT FALSE",
+            ] {
+                sqlx::query(stmt).execute(&mut conn).await?;
+            }
+            sqlx::query(
+                "INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING",
+            )
+            .bind("003_watch_progress")
+            .execute(&mut conn)
+            .await?;
+        }
+
         Ok(())
     }
     .await;

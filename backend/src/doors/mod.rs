@@ -86,6 +86,10 @@ pub fn build_router(state: AppState) -> Router {
             get(neighbors::get_watch_history).delete(neighbors::delete_watch_history),
         )
         .route(
+            "/progress/{id}",
+            get(neighbors::get_watch_progress).put(neighbors::update_watch_progress),
+        )
+        .route(
             "/watch-later",
             get(neighbors::get_watch_later)
                 .post(neighbors::toggle_watch_later)

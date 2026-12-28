@@ -47,7 +47,9 @@
 	const deleteHistoryMutation = createMutation(
 		() => ({
 			mutationFn: async (videoId: string) => {
-				await fetchApi(`/user/history/${videoId}`, { method: 'DELETE' });
+				await fetchApi(`/user/history?videoId=${encodeURIComponent(videoId)}`, {
+					method: 'DELETE'
+				});
 			},
 			onSuccess: () => queryClient.invalidateQueries({ queryKey: ['history'] })
 		}),

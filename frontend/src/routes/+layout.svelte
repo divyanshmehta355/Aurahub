@@ -40,7 +40,12 @@
 	let { children } = $props();
 	const userState = setResident(new ResidentState());
 	const contentModeState = setContentModeCtx(new ContentModeState());
-	const miniPlayer = setMiniPlayer(new MiniPlayerState());
+	const miniPlayer = setMiniPlayer(
+		new MiniPlayerState({
+			isAuthenticated: () => !!userState.user,
+			isAuthLoaded: () => userState.isLoaded
+		})
+	);
 	let isDark = $state(true);
 	let isSidebarOpen = $state(false);
 	let isSidebarCollapsed = $state(false);
@@ -140,6 +145,8 @@
 			if (contentModeState.isAdult) {
 				contentModeState.setMode(false);
 			}
+		} finally {
+			miniPlayer.onAuthResolved();
 		}
 	});
 

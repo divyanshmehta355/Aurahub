@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::bouncer::{AuthUser, OptionalAuthUser};
 use crate::doors::json_msg;
 use crate::heart::AppState;
+use crate::vault::resolve_video_uuid;
 
 const BCRYPT_COST: u32 = 10;
 
@@ -45,6 +46,35 @@ struct MiniVideoRow {
     uploader_id: Uuid,
     uploader_username: Option<String>,
     uploader_avatar: Option<String>,
+}
+
+#[derive(Debug, FromRow)]
+struct HistoryVideoRow {
+    id: Uuid,
+    file_id: String,
+    title: String,
+    description: Option<String>,
+    thumbnail_url: Option<String>,
+    category: Option<String>,
+    views: Option<i32>,
+    is_short: Option<bool>,
+    created_at: Option<DateTime<Utc>>,
+    activity_at: Option<DateTime<Utc>>,
+    position_seconds: f64,
+    duration_seconds: f64,
+    completed: bool,
+    uploader_id: Uuid,
+    uploader_username: Option<String>,
+    uploader_avatar: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateProgressRequest {
+    #[serde(default, rename = "positionSeconds")]
+    pub position_seconds: f64,
+    #[serde(default, rename = "durationSeconds")]
+    pub duration_seconds: f64,
+    pub completed: Option<bool>,
 }
 
 #[derive(Debug, FromRow)]
@@ -527,9 +557,10 @@ pub async fn get_watch_history(
     let limit = q.limit.unwrap_or(20).clamp(1, 100);
     let offset = (page - 1) * limit;
 
-    let rows = sqlx::query_as::<_, MiniVideoRow>(
+    let rows = sqlx::query_as::<_, HistoryVideoRow>(
         "SELECT v.id, v.file_id, v.title, v.description, v.thumbnail_url, v.category,
                 v.views, v.is_short, v.created_at, wh.updated_at AS activity_at,
+                wh.position_seconds, wh.duration_seconds, wh.completed,
                 v.uploader_id, u.username AS uploader_username, u.avatar AS uploader_avatar
          FROM watch_history wh
          JOIN videos v ON v.id = wh.video_id
@@ -562,6 +593,9 @@ pub async fn get_watch_history(
                         "isShort": v.is_short.unwrap_or(false),
                         "createdAt": v.created_at,
                         "watchedAt": v.activity_at,
+                        "positionSeconds": v.position_seconds,
+                        "durationSeconds": v.duration_seconds,
+                        "completed": v.completed,
                         "uploader_username": uname,
                         "uploader_avatar": avatar,
                         "uploader": {
@@ -575,6 +609,128 @@ pub async fn get_watch_history(
             Json(json!({ "videos": videos })).into_response()
         }
         Err(_) => json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to fetch history"),
+    }
+}
+
+/// `GET /api/user/progress/{id}`
+pub async fn get_watch_progress(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+) -> Response {
+    let Some(db) = &state.db else {
+        return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
+    };
+    let Some(vid) = resolve_video_uuid(db, &id).await else {
+        return Json(json!({
+            "positionSeconds": 0.0,
+            "durationSeconds": 0.0,
+            "completed": false,
+            "updatedAt": null,
+        }))
+        .into_response();
+    };
+
+    let row = sqlx::query_as::<_, (f64, f64, bool, Option<DateTime<Utc>>)>(
+        "SELECT position_seconds, duration_seconds, completed, updated_at
+         FROM watch_history
+         WHERE user_id = $1 AND video_id = $2",
+    )
+    .bind(auth.user_id)
+    .bind(vid)
+    .fetch_optional(db)
+    .await;
+
+    match row {
+        Ok(Some((pos, dur, completed, updated_at))) => Json(json!({
+            "positionSeconds": pos,
+            "durationSeconds": dur,
+            "completed": completed,
+            "updatedAt": updated_at,
+        }))
+        .into_response(),
+        Ok(None) => Json(json!({
+            "positionSeconds": 0.0,
+            "durationSeconds": 0.0,
+            "completed": false,
+            "updatedAt": null,
+        }))
+        .into_response(),
+        Err(_) => json_msg(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to fetch watch progress",
+        ),
+    }
+}
+
+/// `PUT /api/user/progress/{id}`
+pub async fn update_watch_progress(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+    payload: Result<Json<UpdateProgressRequest>, JsonRejection>,
+) -> Response {
+    let Ok(Json(req)) = payload else {
+        return json_msg(StatusCode::BAD_REQUEST, "Invalid payload");
+    };
+    if !req.position_seconds.is_finite() || !req.duration_seconds.is_finite() {
+        return json_msg(StatusCode::BAD_REQUEST, "Invalid progress values");
+    }
+    let Some(db) = &state.db else {
+        return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
+    };
+    let Some(vid) = resolve_video_uuid(db, &id).await else {
+        return json_msg(StatusCode::NOT_FOUND, "Video not found");
+    };
+
+    let duration = req.duration_seconds.max(0.0);
+    let raw_pos = req.position_seconds.max(0.0);
+    let clamped_pos = if duration > 0.0 {
+        raw_pos.min(duration)
+    } else {
+        raw_pos
+    };
+    let completed = req.completed.unwrap_or(false) || (duration > 0.0 && clamped_pos / duration >= 0.95);
+    let stored_pos = if completed || clamped_pos <= 3.0 {
+        0.0
+    } else {
+        clamped_pos
+    };
+
+    let res = sqlx::query(
+        "INSERT INTO watch_history (user_id, video_id, position_seconds, duration_seconds, completed)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (user_id, video_id) DO UPDATE SET
+             position_seconds = EXCLUDED.position_seconds,
+             duration_seconds = CASE
+                 WHEN EXCLUDED.duration_seconds > 0 THEN EXCLUDED.duration_seconds
+                 ELSE watch_history.duration_seconds
+             END,
+             completed = EXCLUDED.completed,
+             updated_at = CURRENT_TIMESTAMP",
+    )
+    .bind(auth.user_id)
+    .bind(vid)
+    .bind(stored_pos)
+    .bind(duration)
+    .bind(completed)
+    .execute(db)
+    .await;
+
+    match res {
+        Ok(_) => Json(json!({
+            "positionSeconds": stored_pos,
+            "durationSeconds": duration,
+            "completed": completed,
+        }))
+        .into_response(),
+        Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23503") => {
+            json_msg(StatusCode::NOT_FOUND, "Video not found")
+        }
+        Err(_) => json_msg(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to save watch progress",
+        ),
     }
 }
 
@@ -744,11 +900,27 @@ pub async fn delete_watch_later(
     auth: AuthUser,
     Query(q): Query<VideoIdQuery>,
 ) -> Response {
-    let Ok(vid) = Uuid::parse_str(q.video_id.as_deref().unwrap_or_default()) else {
-        return json_msg(StatusCode::BAD_REQUEST, "Invalid video ID");
-    };
     let Some(db) = &state.db else {
         return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
+    };
+    let video_id = q.video_id.unwrap_or_default();
+    if video_id.is_empty() {
+        if sqlx::query("DELETE FROM watch_later WHERE user_id = $1")
+            .bind(auth.user_id)
+            .execute(db)
+            .await
+            .is_err()
+        {
+            return json_msg(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to clear Watch Later",
+            );
+        }
+        return Json(json!({ "message": "Watch Later cleared" })).into_response();
+    }
+
+    let Ok(vid) = Uuid::parse_str(&video_id) else {
+        return json_msg(StatusCode::BAD_REQUEST, "Invalid video ID");
     };
     if sqlx::query("DELETE FROM watch_later WHERE user_id = $1 AND video_id = $2")
         .bind(auth.user_id)
