@@ -149,7 +149,11 @@
 
 	onNavigate((navigation) => {
 		if (navigation.to?.url.pathname.startsWith('/shorts') && miniPlayer.track) {
-			miniPlayer.close();
+			if (miniPlayer.ready && miniPlayer.canPlayPause) {
+				miniPlayer.pause();
+			} else {
+				miniPlayer.close();
+			}
 		}
 		if (
 			typeof document === 'undefined' ||

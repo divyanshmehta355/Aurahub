@@ -6,7 +6,7 @@
 	import { resolveAvatar } from '#lib/avatar';
 	import { getResident } from '#lib/resident.svelte';
 	import { getContentMode } from '#lib/gatekeeper.svelte';
-	import { getMiniPlayer } from '#lib/player.svelte';
+	import { getMiniPlayer, formatPlayerTime } from '#lib/player.svelte';
 
 	const userState = getResident();
 	const contentModeState = getContentMode();
@@ -19,7 +19,8 @@
 		Tv,
 		Minimize2,
 		AlertOctagon,
-		Check
+		Check,
+		SkipForward
 	} from 'lucide-svelte';
 	import SaveToPlaylistModal from '#lib/components/PocketShelf.svelte';
 	import WatchComments from '#lib/components/ChatterBox.svelte';
@@ -76,16 +77,48 @@
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {
+		if (e.metaKey || e.ctrlKey || e.altKey) return;
 		const target = e.target as HTMLElement | null;
 		if (
 			target &&
-			(target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+			(target.tagName === 'INPUT' ||
+				target.tagName === 'TEXTAREA' ||
+				target.tagName === 'SELECT' ||
+				target.tagName === 'BUTTON' ||
+				target.tagName === 'A' ||
+				target.isContentEditable)
 		) {
 			return;
 		}
 		if (e.key === 't' || e.key === 'T') {
 			e.preventDefault();
 			toggleTheaterMode();
+		} else if (!miniPlayer.ready) {
+			return;
+		} else if (e.key === ' ' || e.key === 'k' || e.key === 'K') {
+			e.preventDefault();
+			miniPlayer.togglePlay();
+		} else if (e.key === 'j' || e.key === 'J' || e.key === 'ArrowLeft') {
+			e.preventDefault();
+			miniPlayer.seekBy(-10);
+		} else if (e.key === 'l' || e.key === 'L' || e.key === 'ArrowRight') {
+			e.preventDefault();
+			miniPlayer.seekBy(10);
+		} else if (e.key === 'm' || e.key === 'M') {
+			e.preventDefault();
+			miniPlayer.toggleMute();
+		} else if (e.key === 'ArrowUp' && miniPlayer.canVolume) {
+			e.preventDefault();
+			miniPlayer.adjustVolume(5);
+		} else if (e.key === 'ArrowDown' && miniPlayer.canVolume) {
+			e.preventDefault();
+			miniPlayer.adjustVolume(-5);
+		} else if ((e.key === 'n' || e.key === 'N') && miniPlayer.nextTrack) {
+			e.preventDefault();
+			miniPlayer.playNextNow();
+		} else if (/^[0-9]$/.test(e.key) && miniPlayer.canSeek && miniPlayer.duration > 0) {
+			e.preventDefault();
+			miniPlayer.seekToPercent(Number(e.key) / 10);
 		}
 	}
 
@@ -171,10 +204,18 @@
 		if (!video) return '';
 		const fileId =
 			video.fileId || video.streamtapeUrl?.match(/streamtape\.com\/(?:v|e)\/([A-Za-z0-9_-]+)/)?.[1];
-		if (fileId) return `https://streamtape.com/e/${fileId}/`;
-		if (video.streamtapeUrl)
-			return video.streamtapeUrl.replace('streamtape.com/v/', 'streamtape.com/e/');
-		return '';
+		const base = fileId
+			? `https://streamtape.com/e/${fileId}/`
+			: video.streamtapeUrl
+				? video.streamtapeUrl.replace('streamtape.com/v/', 'streamtape.com/e/')
+				: '';
+		if (!base) return '';
+		if (typeof document === 'undefined' || base.includes('color=')) return base;
+		// Match Aurahub accent (#7C9DFF dark / #1F4FD8 light) on initial iframe load only.
+		const accentRgb = document.documentElement.classList.contains('dark')
+			? '124,157,255'
+			: '31,79,216';
+		return `${base}${base.includes('?') ? '&' : '?'}color=${accentRgb}`;
 	});
 
 	let canPlay = $derived(
@@ -193,7 +234,7 @@
 			return;
 		}
 		if (
-			miniPlayer.track?.embedUrl !== embedUrl ||
+			miniPlayer.track?.embedUrl.split('?')[0] !== embedUrl.split('?')[0] ||
 			miniPlayer.track?.videoId !== (videoId || activeVideo.id)
 		) {
 			miniPlayer.play({
@@ -451,6 +492,65 @@
 						</div>
 					{/if}
 				</div>
+
+				{#if canPlay && miniPlayer.ready && miniPlayer.track?.videoId === (videoId || videoQuery.data.id) && (miniPlayer.resumedFrom !== null || miniPlayer.playerError || miniPlayer.nextTrack)}
+					<div
+						class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-2)]"
+					>
+						<div class="flex flex-wrap items-center gap-3">
+							{#if miniPlayer.resumedFrom !== null}
+								<span class="tabular-nums">
+									Resumed at {formatPlayerTime(miniPlayer.resumedFrom)}
+								</span>
+							{/if}
+							{#if miniPlayer.playerError}
+								<span class="text-[var(--danger)]">{miniPlayer.playerError}</span>
+							{/if}
+						</div>
+						{#if miniPlayer.nextTrack}
+							<div class="ml-auto flex items-center gap-2">
+								{#if miniPlayer.supportsEnded}
+									<label class="flex cursor-pointer items-center gap-1.5 select-none">
+										<input
+											type="checkbox"
+											checked={miniPlayer.autoplayNext}
+											onchange={() => miniPlayer.toggleAutoplayNext()}
+											class="h-3.5 w-3.5 accent-[var(--accent)]"
+										/>
+										<span>Auto-next</span>
+									</label>
+								{/if}
+								<Button
+									variant="ghost"
+									size="xs"
+									onclick={() => miniPlayer.playNextNow()}
+									title={`Next: ${miniPlayer.nextTrack.title} (N)`}
+								>
+									<SkipForward class="h-3.5 w-3.5" />
+									<span>Next</span>
+								</Button>
+							</div>
+						{/if}
+					</div>
+				{/if}
+
+				{#if miniPlayer.countdown !== null && miniPlayer.nextTrack}
+					<div
+						class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)]"
+						role="status"
+					>
+						<span class="min-w-0 truncate tabular-nums">
+							Playing next in {miniPlayer.countdown}s:
+							<strong class="font-semibold">{miniPlayer.nextTrack.title}</strong>
+						</span>
+						<div class="flex shrink-0 items-center gap-2">
+							<Button variant="outline" size="xs" onclick={() => miniPlayer.cancelCountdown()}>
+								Cancel
+							</Button>
+							<Button size="xs" onclick={() => miniPlayer.playNextNow()}>Play now</Button>
+						</div>
+					</div>
+				{/if}
 			{/if}
 		</div>
 

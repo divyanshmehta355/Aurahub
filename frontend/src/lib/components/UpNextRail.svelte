@@ -8,6 +8,7 @@
 	import { fetchApi } from '#lib/postbox';
 	import { resolveAvatar } from '#lib/avatar';
 	import { getContentMode } from '#lib/gatekeeper.svelte';
+	import { getMiniPlayer } from '#lib/player.svelte';
 	import { createQuery, createInfiniteQuery, useQueryClient } from '@tanstack/svelte-query';
 
 	interface SuggestionVideo {
@@ -40,6 +41,7 @@
 	}
 
 	const contentModeState = getContentMode();
+	const miniPlayer = getMiniPlayer();
 
 	let {
 		videoId = '',
@@ -78,6 +80,26 @@
 		}),
 		() => queryClient
 	);
+
+	// Register next playlist video on the persistent player for auto-advance / Next shortcut.
+	$effect(() => {
+		const vids = playlistQuery.data?.videos;
+		if (!playlistId || !vids || vids.length === 0) {
+			miniPlayer.setNextTrack(null);
+			return;
+		}
+		const idx = vids.findIndex((v) => v.fileId === videoId || v.id === videoId);
+		const next = idx >= 0 ? vids[idx + 1] : undefined;
+		if (next) {
+			miniPlayer.setNextTrack({
+				videoId: next.fileId || next.id,
+				title: next.title || 'Next video',
+				playlistId
+			});
+		} else {
+			miniPlayer.setNextTrack(null);
+		}
+	});
 
 	const suggestionsQuery = createInfiniteQuery(
 		() => ({

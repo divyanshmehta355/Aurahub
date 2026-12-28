@@ -51,6 +51,7 @@
 		"bits-ui": "^2.19.5",
 		"clsx": "^2.1.1",
 		"lucide-svelte": "^1.0.1",
+		"player.js": "^0.1.0",
 		"tailwind-merge": "^3.7.0",
 		"zod": "^4.6.5"
 	}
