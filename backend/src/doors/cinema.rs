@@ -36,8 +36,6 @@ struct VideoRow {
     description: Option<String>,
     thumbnail_url: Option<String>,
     category: Option<String>,
-    #[allow(dead_code)]
-    tags: Option<Vec<String>>,
     visibility: Option<String>,
     uploader_id: Uuid,
     uploader_username: Option<String>,
@@ -233,7 +231,7 @@ pub async fn list_videos(
     let videos = if sort_type == "recommended" {
         sqlx::query_as::<_, VideoRow>(
             "SELECT videos.id, videos.file_id, videos.title, videos.description, videos.thumbnail_url,
-                    videos.category, videos.tags, videos.visibility::text AS visibility,
+                    videos.category, videos.visibility::text AS visibility,
                     videos.uploader_id, u.username AS uploader_username, u.avatar AS uploader_avatar,
                     videos.is_short, videos.is_adult, videos.views, videos.created_at
              FROM videos
@@ -279,7 +277,7 @@ pub async fn list_videos(
         };
         let sql = format!(
             "SELECT videos.id, videos.file_id, videos.title, videos.description, videos.thumbnail_url,
-                    videos.category, videos.tags, videos.visibility::text AS visibility,
+                    videos.category, videos.visibility::text AS visibility,
                     videos.uploader_id, u.username AS uploader_username, u.avatar AS uploader_avatar,
                     videos.is_short, videos.is_adult, videos.views, videos.created_at
              FROM videos
@@ -470,7 +468,7 @@ pub async fn search_videos(
 
         let sql = format!(
             "SELECT videos.id, videos.file_id, videos.title, videos.description, videos.thumbnail_url,
-                    videos.category, videos.tags, videos.visibility::text AS visibility,
+                    videos.category, videos.visibility::text AS visibility,
                     videos.uploader_id, u.username AS uploader_username, u.avatar AS uploader_avatar,
                     videos.is_short, videos.is_adult, videos.views, videos.created_at
              FROM videos
@@ -690,7 +688,7 @@ pub async fn subscription_feed(
 
     let rows = sqlx::query_as::<_, VideoRow>(
         "SELECT v.id, v.file_id, v.title, v.description, v.thumbnail_url,
-                v.category, v.tags, v.visibility::text AS visibility,
+                v.category, v.visibility::text AS visibility,
                 v.uploader_id, u.username AS uploader_username, u.avatar AS uploader_avatar,
                 v.is_short, v.is_adult, v.views, v.created_at
          FROM videos v
@@ -737,47 +735,87 @@ pub async fn get_video(
     let parsed_uuid = Uuid::parse_str(identifier).ok();
     let viewer_uuid = viewer.as_ref().map(|v| v.user_id);
 
-    let detail = sqlx::query_as::<_, VideoDetailRow>(
-        "SELECT v.id, v.file_id, v.title, v.description, v.thumbnail_url, v.category, v.tags,
-                v.visibility::text AS visibility, v.uploader_id, v.is_adult, v.views, v.streamtape_url, v.created_at,
-                u.username AS uploader_username,
-                u.avatar AS uploader_avatar,
-                COALESCE((SELECT COUNT(*) FROM user_activities ua WHERE ua.video_id = v.id AND ua.interaction_type = 'like'), 0) AS likes_count,
-                COALESCE((SELECT COUNT(*) FROM comments c WHERE c.video_id = v.id), 0) AS comment_count,
-                COALESCE((SELECT COUNT(*) FROM subscriptions s WHERE s.subscribed_to_id = v.uploader_id), 0) AS subscribers_count,
-                CASE WHEN $3::uuid IS NOT NULL THEN
-                    EXISTS(SELECT 1 FROM user_activities ua WHERE ua.video_id = v.id AND ua.user_id = $3 AND ua.interaction_type = 'like')
-                ELSE false END AS is_liked,
-                CASE WHEN $3::uuid IS NOT NULL THEN
-                    EXISTS(SELECT 1 FROM subscriptions s WHERE s.subscribed_to_id = v.uploader_id AND s.subscriber_id = $3)
-                ELSE false END AS is_subscribed,
-                v.tmdb_id,
-                v.tmdb_media_type,
-                v.tmdb_season,
-                v.tmdb_episode,
-                v.tmdb_episode_title,
-                tm.title AS tmdb_title,
-                tm.original_title AS tmdb_original_title,
-                tm.overview AS tmdb_overview,
-                tm.poster_path AS tmdb_poster_path,
-                tm.backdrop_path AS tmdb_backdrop_path,
-                tm.release_date AS tmdb_release_date,
-                tm.vote_average AS tmdb_vote_average,
-                tm.vote_count AS tmdb_vote_count,
-                tm.runtime AS tmdb_runtime,
-                tm.genres AS tmdb_genres,
-                tm.cast_json::text AS tmdb_cast_text
-         FROM videos v
-         JOIN users u ON u.id = v.uploader_id
-         LEFT JOIN tmdb_metadata tm ON tm.tmdb_id = v.tmdb_id AND tm.media_type = v.tmdb_media_type
-         WHERE ($1::uuid IS NOT NULL AND v.id = $1) OR v.file_id = $2
-         LIMIT 1",
-    )
-    .bind(parsed_uuid)
-    .bind(identifier)
-    .bind(viewer_uuid)
-    .fetch_optional(db)
-    .await;
+    let detail = if let Some(vid) = parsed_uuid {
+        sqlx::query_as::<_, VideoDetailRow>(
+            "SELECT v.id, v.file_id, v.title, v.description, v.thumbnail_url, v.category, v.tags,
+                    v.visibility::text AS visibility, v.uploader_id, v.is_adult, v.views, v.streamtape_url, v.created_at,
+                    u.username AS uploader_username,
+                    u.avatar AS uploader_avatar,
+                    COALESCE((SELECT COUNT(*) FROM user_activities ua WHERE ua.video_id = v.id AND ua.interaction_type = 'like'), 0) AS likes_count,
+                    COALESCE((SELECT COUNT(*) FROM comments c WHERE c.video_id = v.id), 0) AS comment_count,
+                    COALESCE((SELECT COUNT(*) FROM subscriptions s WHERE s.subscribed_to_id = v.uploader_id), 0) AS subscribers_count,
+                    CASE WHEN $2::uuid IS NOT NULL THEN
+                        EXISTS(SELECT 1 FROM user_activities ua WHERE ua.video_id = v.id AND ua.user_id = $2 AND ua.interaction_type = 'like')
+                    ELSE false END AS is_liked,
+                    CASE WHEN $2::uuid IS NOT NULL THEN
+                        EXISTS(SELECT 1 FROM subscriptions s WHERE s.subscribed_to_id = v.uploader_id AND s.subscriber_id = $2)
+                    ELSE false END AS is_subscribed,
+                    v.tmdb_id,
+                    v.tmdb_media_type,
+                    v.tmdb_season,
+                    v.tmdb_episode,
+                    v.tmdb_episode_title,
+                    tm.title AS tmdb_title,
+                    tm.original_title AS tmdb_original_title,
+                    tm.overview AS tmdb_overview,
+                    tm.poster_path AS tmdb_poster_path,
+                    tm.backdrop_path AS tmdb_backdrop_path,
+                    tm.release_date AS tmdb_release_date,
+                    tm.vote_average AS tmdb_vote_average,
+                    tm.vote_count AS tmdb_vote_count,
+                    tm.runtime AS tmdb_runtime,
+                    tm.genres AS tmdb_genres,
+                    tm.cast_json::text AS tmdb_cast_text
+             FROM videos v
+             JOIN users u ON u.id = v.uploader_id
+             LEFT JOIN tmdb_metadata tm ON tm.tmdb_id = v.tmdb_id AND tm.media_type = v.tmdb_media_type
+             WHERE v.id = $1",
+        )
+        .bind(vid)
+        .bind(viewer_uuid)
+        .fetch_optional(db)
+        .await
+    } else {
+        sqlx::query_as::<_, VideoDetailRow>(
+            "SELECT v.id, v.file_id, v.title, v.description, v.thumbnail_url, v.category, v.tags,
+                    v.visibility::text AS visibility, v.uploader_id, v.is_adult, v.views, v.streamtape_url, v.created_at,
+                    u.username AS uploader_username,
+                    u.avatar AS uploader_avatar,
+                    COALESCE((SELECT COUNT(*) FROM user_activities ua WHERE ua.video_id = v.id AND ua.interaction_type = 'like'), 0) AS likes_count,
+                    COALESCE((SELECT COUNT(*) FROM comments c WHERE c.video_id = v.id), 0) AS comment_count,
+                    COALESCE((SELECT COUNT(*) FROM subscriptions s WHERE s.subscribed_to_id = v.uploader_id), 0) AS subscribers_count,
+                    CASE WHEN $2::uuid IS NOT NULL THEN
+                        EXISTS(SELECT 1 FROM user_activities ua WHERE ua.video_id = v.id AND ua.user_id = $2 AND ua.interaction_type = 'like')
+                    ELSE false END AS is_liked,
+                    CASE WHEN $2::uuid IS NOT NULL THEN
+                        EXISTS(SELECT 1 FROM subscriptions s WHERE s.subscribed_to_id = v.uploader_id AND s.subscriber_id = $2)
+                    ELSE false END AS is_subscribed,
+                    v.tmdb_id,
+                    v.tmdb_media_type,
+                    v.tmdb_season,
+                    v.tmdb_episode,
+                    v.tmdb_episode_title,
+                    tm.title AS tmdb_title,
+                    tm.original_title AS tmdb_original_title,
+                    tm.overview AS tmdb_overview,
+                    tm.poster_path AS tmdb_poster_path,
+                    tm.backdrop_path AS tmdb_backdrop_path,
+                    tm.release_date AS tmdb_release_date,
+                    tm.vote_average AS tmdb_vote_average,
+                    tm.vote_count AS tmdb_vote_count,
+                    tm.runtime AS tmdb_runtime,
+                    tm.genres AS tmdb_genres,
+                    tm.cast_json::text AS tmdb_cast_text
+             FROM videos v
+             JOIN users u ON u.id = v.uploader_id
+             LEFT JOIN tmdb_metadata tm ON tm.tmdb_id = v.tmdb_id AND tm.media_type = v.tmdb_media_type
+             WHERE v.file_id = $1",
+        )
+        .bind(identifier)
+        .bind(viewer_uuid)
+        .fetch_optional(db)
+        .await
+    };
 
     let Ok(Some(d)) = detail else {
         return json_msg(StatusCode::NOT_FOUND, "Video not found");
@@ -1112,24 +1150,9 @@ pub async fn toggle_like(
         return json_msg(StatusCode::BAD_REQUEST, "Invalid video ID");
     };
 
-    let action = match q.action.as_deref() {
-        Some(a) if !a.is_empty() => a,
-        _ => {
-            let liked: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM user_activities WHERE user_id = $1 AND video_id = $2 AND interaction_type = 'like')",
-            )
-            .bind(auth.user_id)
-            .bind(video_id)
-            .fetch_one(db)
-            .await
-            .unwrap_or(false);
-            if liked { "unlike" } else { "like" }
-        }
-    };
-
-    let res = match action {
-        "like" => {
-            sqlx::query(
+    let is_liked = match q.action.as_deref() {
+        Some("like") => {
+            if sqlx::query(
                 "INSERT INTO user_activities (user_id, video_id, interaction_type)
                  VALUES ($1, $2, 'like'::interaction_type)
                  ON CONFLICT (user_id, video_id, interaction_type) DO UPDATE SET updated_at = CURRENT_TIMESTAMP",
@@ -1138,23 +1161,62 @@ pub async fn toggle_like(
             .bind(video_id)
             .execute(db)
             .await
+            .is_err()
+            {
+                return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to toggle like");
+            }
+            true
         }
-        "unlike" => {
-            sqlx::query(
+        Some("unlike") => {
+            if sqlx::query(
                 "DELETE FROM user_activities WHERE user_id = $1 AND video_id = $2 AND interaction_type = 'like'",
             )
             .bind(auth.user_id)
             .bind(video_id)
             .execute(db)
             .await
+            .is_err()
+            {
+                return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to toggle like");
+            }
+            false
         }
-        _ => return json_msg(StatusCode::BAD_REQUEST, "Invalid action"),
+        Some(a) if !a.is_empty() => return json_msg(StatusCode::BAD_REQUEST, "Invalid action"),
+        _ => {
+            // Atomic toggle: delete first; if nothing was deleted, insert (avoids TOCTOU race).
+            let deleted: Option<i32> = match sqlx::query_scalar(
+                "DELETE FROM user_activities WHERE user_id = $1 AND video_id = $2 AND interaction_type = 'like' RETURNING 1",
+            )
+            .bind(auth.user_id)
+            .bind(video_id)
+            .fetch_optional(db)
+            .await
+            {
+                Ok(v) => v,
+                Err(_) => return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to toggle like"),
+            };
+            if deleted.is_some() {
+                false
+            } else {
+                if sqlx::query(
+                    "INSERT INTO user_activities (user_id, video_id, interaction_type)
+                     VALUES ($1, $2, 'like'::interaction_type)
+                     ON CONFLICT (user_id, video_id, interaction_type) DO UPDATE SET updated_at = CURRENT_TIMESTAMP",
+                )
+                .bind(auth.user_id)
+                .bind(video_id)
+                .execute(db)
+                .await
+                .is_err()
+                {
+                    return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to toggle like");
+                }
+                true
+            }
+        }
     };
-    if res.is_err() {
-        return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to toggle like");
-    }
 
-    if action == "like" {
+    if is_liked {
         let state_bg = state.clone();
         let db_bg = db.clone();
         let sender_id = auth.user_id;
@@ -1191,7 +1253,7 @@ pub async fn toggle_like(
         "message": "Success",
         "likes": likes,
         "likesCount": likes,
-        "isLiked": action == "like",
+        "isLiked": is_liked,
     }))
     .into_response()
 }

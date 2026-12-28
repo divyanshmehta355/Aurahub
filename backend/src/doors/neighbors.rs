@@ -168,39 +168,43 @@ pub async fn toggle_subscription(
         return json_msg(StatusCode::BAD_REQUEST, "You cannot subscribe to yourself");
     }
 
-    let already: bool = match sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to_id = $2)",
+    // Atomic toggle: delete first; if nothing was deleted, insert (avoids TOCTOU race).
+    let deleted: Option<i32> = match sqlx::query_scalar(
+        "DELETE FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to_id = $2 RETURNING 1",
     )
     .bind(auth.user_id)
     .bind(target.id)
-    .fetch_one(db)
+    .fetch_optional(db)
     .await
     {
         Ok(v) => v,
-        Err(_) => return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to check subscription"),
+        Err(_) => {
+            return json_msg(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to update subscription",
+            );
+        }
     };
 
-    let res = if already {
-        sqlx::query("DELETE FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to_id = $2")
-            .bind(auth.user_id)
-            .bind(target.id)
-            .execute(db)
-            .await
+    let is_subscribed = if deleted.is_some() {
+        false
     } else {
-        sqlx::query(
+        if sqlx::query(
             "INSERT INTO subscriptions (subscriber_id, subscribed_to_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
         )
         .bind(auth.user_id)
         .bind(target.id)
         .execute(db)
         .await
+        .is_err()
+        {
+            return json_msg(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to update subscription",
+            );
+        }
+        true
     };
-    if res.is_err() {
-        return json_msg(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to update subscription",
-        );
-    }
 
     let count: i64 =
         match sqlx::query_scalar("SELECT COUNT(*) FROM subscriptions WHERE subscribed_to_id = $1")
@@ -218,7 +222,7 @@ pub async fn toggle_subscription(
         };
 
     Json(json!({
-        "isSubscribed": !already,
+        "isSubscribed": is_subscribed,
         "subscriberCount": count,
     }))
     .into_response()
@@ -262,6 +266,14 @@ pub async fn update_user(
             "bio": u.bio.unwrap_or_default(),
         }))
         .into_response(),
+        Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
+            let msg = if db_err.constraint().is_some_and(|c| c.contains("username")) {
+                "An account with this username already exists."
+            } else {
+                "An account with this email already exists."
+            };
+            json_msg(StatusCode::CONFLICT, msg)
+        }
         Err(_) => json_msg(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to update profile",
@@ -399,45 +411,8 @@ pub async fn update_profile(
         return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
     };
 
-    let new_username = if !req.username.is_empty() {
-        let used: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM users WHERE username = $1 AND id <> $2)",
-        )
-        .bind(&req.username)
-        .bind(auth.user_id)
-        .fetch_one(db)
-        .await
-        .unwrap_or(false);
-        if used {
-            return json_msg(
-                StatusCode::CONFLICT,
-                "An account with this username already exists.",
-            );
-        }
-        Some(req.username)
-    } else {
-        None
-    };
-
-    let new_email = if !req.email.is_empty() {
-        let email = req.email.trim().to_lowercase();
-        let used: bool =
-            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE email = $1 AND id <> $2)")
-                .bind(&email)
-                .bind(auth.user_id)
-                .fetch_one(db)
-                .await
-                .unwrap_or(false);
-        if used {
-            return json_msg(
-                StatusCode::CONFLICT,
-                "An account with this email already exists.",
-            );
-        }
-        Some(email)
-    } else {
-        None
-    };
+    let new_username = (!req.username.trim().is_empty()).then(|| req.username.trim().to_string());
+    let new_email = (!req.email.trim().is_empty()).then(|| req.email.trim().to_lowercase());
 
     let new_password = if !req.password.is_empty() {
         if req.password.len() < 8 || req.password.len() > 72 {
@@ -524,6 +499,14 @@ pub async fn update_profile(
             "isAdmin": u.is_admin.unwrap_or(false),
         }))
         .into_response(),
+        Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
+            let msg = if db_err.constraint().is_some_and(|c| c.contains("username")) {
+                "An account with this username already exists."
+            } else {
+                "An account with this email already exists."
+            };
+            json_msg(StatusCode::CONFLICT, msg)
+        }
         Err(_) => json_msg(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to update profile",

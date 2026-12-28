@@ -492,17 +492,20 @@ pub async fn update_playlist_collection(
                 "Failed to reorder playlist videos",
             );
         }
-        let base = Utc::now();
-        for (i, vid) in video_ids.into_iter().enumerate() {
-            let ts = base + Duration::microseconds(i as i64);
+        if !video_ids.is_empty() {
+            let base = Utc::now();
+            let timestamps: Vec<DateTime<Utc>> = (0..video_ids.len())
+                .map(|i| base + Duration::microseconds(i as i64))
+                .collect();
             if sqlx::query(
                 "INSERT INTO playlist_videos (playlist_id, video_id, added_at)
-                 VALUES ($1, $2, $3)
+                 SELECT $1, u.vid, u.ts
+                 FROM unnest($2::uuid[], $3::timestamptz[]) AS u(vid, ts)
                  ON CONFLICT (playlist_id, video_id) DO UPDATE SET added_at = EXCLUDED.added_at",
             )
             .bind(playlist_id)
-            .bind(vid)
-            .bind(ts)
+            .bind(&video_ids)
+            .bind(&timestamps)
             .execute(&mut *tx)
             .await
             .is_err()
@@ -523,30 +526,33 @@ pub async fn update_playlist_collection(
         let Ok(vid) = Uuid::parse_str(&req.video_id) else {
             return json_msg(StatusCode::BAD_REQUEST, "Invalid video ID");
         };
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM playlist_videos WHERE playlist_id = $1 AND video_id = $2)",
+        // Atomic toggle: delete first; if nothing was deleted, insert (avoids TOCTOU race).
+        let deleted: Option<i32> = match sqlx::query_scalar(
+            "DELETE FROM playlist_videos WHERE playlist_id = $1 AND video_id = $2 RETURNING 1",
         )
         .bind(playlist_id)
         .bind(vid)
-        .fetch_one(db)
+        .fetch_optional(db)
         .await
-        .unwrap_or(false);
-        let res = if exists {
-            sqlx::query("DELETE FROM playlist_videos WHERE playlist_id = $1 AND video_id = $2")
-                .bind(playlist_id)
-                .bind(vid)
-                .execute(db)
-                .await
-        } else {
-            sqlx::query(
+        {
+            Ok(v) => v,
+            Err(_) => {
+                return json_msg(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to update playlist videos",
+                );
+            }
+        };
+        if deleted.is_none()
+            && sqlx::query(
                 "INSERT INTO playlist_videos (playlist_id, video_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
             )
             .bind(playlist_id)
             .bind(vid)
             .execute(db)
             .await
-        };
-        if res.is_err() {
+            .is_err()
+        {
             return json_msg(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to update playlist videos",

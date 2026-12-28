@@ -146,6 +146,11 @@ pub async fn maintenance_mode_middleware(
         return next.run(req).await;
     }
 
+    // Short-circuit before querying PostgreSQL when maintenance mode is off (the common path).
+    if !is_kill_switch_active(&state, SWITCH_MAINTENANCE_MODE).await {
+        return next.run(req).await;
+    }
+
     if !state.config.jwt_secret.is_empty()
         && let Some(token) = extract_token_from_headers(req.headers())
         && let Ok(claims) = verify_token(&token, &state.config.jwt_secret)
@@ -164,19 +169,15 @@ pub async fn maintenance_mode_middleware(
         return next.run(req).await;
     }
 
-    if is_kill_switch_active(&state, SWITCH_MAINTENANCE_MODE).await {
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({
-                "error": "maintenance_mode_active",
-                "flag": SWITCH_MAINTENANCE_MODE,
-                "message": "Platform is currently under emergency maintenance. State modifications are temporarily restricted.",
-            })),
-        )
-            .into_response();
-    }
-
-    next.run(req).await
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({
+            "error": "maintenance_mode_active",
+            "flag": SWITCH_MAINTENANCE_MODE,
+            "message": "Platform is currently under emergency maintenance. State modifications are temporarily restricted.",
+        })),
+    )
+        .into_response()
 }
 
 /// `GET /api/system/status`

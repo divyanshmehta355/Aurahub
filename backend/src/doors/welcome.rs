@@ -60,6 +60,16 @@ struct UserRow {
     password: String,
     username: String,
     avatar: Option<String>,
+    show_adult_content: Option<bool>,
+    is_admin: Option<bool>,
+}
+
+#[derive(Debug, FromRow)]
+struct MeUserRow {
+    id: Uuid,
+    email: String,
+    username: String,
+    avatar: Option<String>,
     banner: Option<String>,
     bio: Option<String>,
     show_adult_content: Option<bool>,
@@ -111,37 +121,6 @@ pub async fn register(
         return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
     };
 
-    let email_exists: bool =
-        match sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE email = $1)")
-            .bind(&email)
-            .fetch_one(db)
-            .await
-        {
-            Ok(v) => v,
-            Err(_) => return json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to check email"),
-        };
-    if email_exists {
-        return json_msg(StatusCode::CONFLICT, "User with this email already exists.");
-    }
-
-    let username_exists: bool =
-        match sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE username = $1)")
-            .bind(&username)
-            .fetch_one(db)
-            .await
-        {
-            Ok(v) => v,
-            Err(_) => {
-                return json_msg(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Failed to check username",
-                );
-            }
-        };
-    if username_exists {
-        return json_msg(StatusCode::CONFLICT, "Username is already taken.");
-    }
-
     let password = req.password;
     let hashed =
         match tokio::task::spawn_blocking(move || bcrypt::hash(password, BCRYPT_COST)).await {
@@ -179,6 +158,14 @@ pub async fn register(
             })),
         )
             .into_response(),
+        Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
+            let msg = if db_err.constraint().is_some_and(|c| c.contains("username")) {
+                "Username is already taken."
+            } else {
+                "User with this email already exists."
+            };
+            json_msg(StatusCode::CONFLICT, msg)
+        }
         Err(err) => {
             tracing::error!("CreateUser error: {err}");
             json_msg(StatusCode::INTERNAL_SERVER_ERROR, "Failed to create user")
@@ -211,7 +198,7 @@ pub async fn login(
     };
 
     let user = match sqlx::query_as::<_, UserRow>(
-        "SELECT id, email, password, username, avatar, banner, bio, show_adult_content, is_admin FROM users WHERE email = $1",
+        "SELECT id, email, password, username, avatar, show_adult_content, is_admin FROM users WHERE email = $1",
     )
     .bind(&email)
     .fetch_optional(db)
@@ -278,8 +265,8 @@ pub async fn me(State(state): State<AppState>, auth: AuthUser) -> Response {
         return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
     };
 
-    let user = sqlx::query_as::<_, UserRow>(
-        "SELECT id, email, password, username, avatar, banner, bio, show_adult_content, is_admin FROM users WHERE id = $1",
+    let user = sqlx::query_as::<_, MeUserRow>(
+        "SELECT id, email, username, avatar, banner, bio, show_adult_content, is_admin FROM users WHERE id = $1",
     )
     .bind(auth.user_id)
     .fetch_optional(db)
@@ -321,7 +308,8 @@ pub async fn check_email(
         )
             .into_response();
     };
-    if req.email.is_empty() {
+    let email = req.email.trim().to_lowercase();
+    if email.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "available": false, "message": "Email is required." })),
@@ -332,7 +320,7 @@ pub async fn check_email(
         return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
     };
     match sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM users WHERE email = $1)")
-        .bind(&req.email)
+        .bind(&email)
         .fetch_one(db)
         .await
     {
@@ -366,7 +354,8 @@ pub async fn check_username(
         )
             .into_response();
     };
-    if req.username.is_empty() {
+    let username = req.username.trim().to_string();
+    if username.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "available": false, "message": "Username is required." })),
@@ -377,7 +366,7 @@ pub async fn check_username(
         return json_msg(StatusCode::SERVICE_UNAVAILABLE, "Database unavailable");
     };
     match sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM users WHERE username = $1)")
-        .bind(&req.username)
+        .bind(&username)
         .fetch_one(db)
         .await
     {

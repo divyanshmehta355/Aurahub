@@ -235,11 +235,16 @@ pub async fn list_videos(
         Some("false") => Some(false),
         _ => None,
     };
-    let visibility = q
-        .visibility
-        .as_deref()
-        .filter(|v| !v.is_empty() && *v != "all");
-    let status = q.status.as_deref().filter(|s| !s.is_empty() && *s != "all");
+    let visibility = match q.visibility.as_deref() {
+        None | Some("") | Some("all") => None,
+        Some(v @ ("public" | "unlisted" | "private")) => Some(v),
+        Some(_) => return json_msg(StatusCode::BAD_REQUEST, "Invalid visibility filter"),
+    };
+    let status = match q.status.as_deref() {
+        None | Some("") | Some("all") => None,
+        Some(s @ ("active" | "dead" | "pending")) => Some(s),
+        Some(_) => return json_msg(StatusCode::BAD_REQUEST, "Invalid status filter"),
+    };
     let category = q
         .category
         .as_deref()
@@ -256,8 +261,8 @@ pub async fn list_videos(
         "SELECT COUNT(*) FROM videos v LEFT JOIN users u ON u.id = v.uploader_id
          WHERE ($1::text IS NULL OR v.title ILIKE $1 OR u.username ILIKE $1)
            AND ($2::bool IS NULL OR v.is_adult = $2)
-           AND ($3::text IS NULL OR v.visibility::text = $3)
-           AND ($4::text IS NULL OR v.streamtape_status::text = $4)
+           AND ($3::text IS NULL OR v.visibility = $3::video_visibility)
+           AND ($4::text IS NULL OR v.streamtape_status = $4::streamtape_status)
            AND ($5::text IS NULL OR v.category = $5)",
     )
     .bind(&kw)
@@ -278,8 +283,8 @@ pub async fn list_videos(
          LEFT JOIN users u ON u.id = v.uploader_id
          WHERE ($1::text IS NULL OR v.title ILIKE $1 OR u.username ILIKE $1)
            AND ($2::bool IS NULL OR v.is_adult = $2)
-           AND ($3::text IS NULL OR v.visibility::text = $3)
-           AND ($4::text IS NULL OR v.streamtape_status::text = $4)
+           AND ($3::text IS NULL OR v.visibility = $3::video_visibility)
+           AND ($4::text IS NULL OR v.streamtape_status = $4::streamtape_status)
            AND ($5::text IS NULL OR v.category = $5)
          ORDER BY {order}
          LIMIT $6 OFFSET $7"
@@ -913,7 +918,7 @@ pub async fn wipe_all_data(
             let result: Result<(), sqlx::Error> = async {
                 let mut tx = db.begin().await?;
                 sqlx::query(
-                    "TRUNCATE TABLE comments, notifications, playlist_videos, playlists, subscriptions, user_activities, videos, watch_history, watch_later RESTART IDENTITY CASCADE",
+                    "TRUNCATE TABLE comments, notifications, playlist_videos, playlists, subscriptions, tmdb_metadata, user_activities, videos, watch_history, watch_later RESTART IDENTITY CASCADE",
                 )
                 .execute(&mut *tx)
                 .await?;
